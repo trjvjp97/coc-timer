@@ -44,22 +44,24 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  event.respondWith(fromNetwork(request).catch(() => fromCache(request)));
+  event.respondWith(fromNetwork(event).catch(() => fromCache(request)));
 });
 
-async function fromNetwork(request) {
+async function fromNetwork(event) {
+  const { request } = event;
   // cache: 'no-cache' bắt trình duyệt hỏi lại server, nên deploy xong là nhận bản mới ngay.
   const response = await fetch(request, { cache: 'no-cache' });
   if (response.ok) {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
+    // Ghi cache ở nền: lỗi ghi (hết chỗ, chế độ riêng tư…) không được biến response tải tốt thành lỗi.
+    const copy = response.clone();
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {}));
   }
   return response;
 }
 
 async function fromCache(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request, { ignoreSearch: true });
+  const cached = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
   if (cached) return cached;
   if (request.mode === 'navigate') return cache.match('./');
   return Response.error();
