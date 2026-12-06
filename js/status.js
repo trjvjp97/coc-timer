@@ -1,4 +1,4 @@
-// Tình trạng của một snapshot tại thời điểm now (ms): chỗ trống, việc cần làm, sự kiện sắp tới.
+// Tình trạng của một snapshot tại thời điểm now (ms): chỗ trống, việc cần làm, sự kiện sắp tới; và mức gần của một mốc.
 import { BUILDER_APPRENTICE, LAB_ASSISTANT } from './parse.js';
 
 // Hai trợ thủ được gán vào một mục nâng cấp; các trợ thủ khác (Alchemist, Prospector…) dùng theo lượt.
@@ -74,4 +74,14 @@ export function upcoming(snapshot, now) {
     events.push({ at: snapshot.clockTowerReadyAt, kind: 'clocktower' });
   }
   return events.sort((a, b) => a.at - b.at);
+}
+
+export const SOON_MS = 2 * 3600 * 1000; // còn ≤ 2 giờ: mức "sắp xong"
+export const NEAR_MS = 8 * 3600 * 1000; // còn ≤ 8 giờ: mức "chuẩn bị"
+
+// Mức gần của một mốc sắp tới, với msLeft = at − now (spec mục 7): 'soon', 'near' hoặc null.
+export function urgency(msLeft) {
+  if (msLeft <= SOON_MS) return 'soon';
+  if (msLeft <= NEAR_MS) return 'near';
+  return null;
 }

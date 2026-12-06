@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildSnapshot } from '../js/parse.js';
-import { slotStatus, assignedItem, attention, upcoming } from '../js/status.js';
+import { slotStatus, assignedItem, attention, upcoming, urgency, SOON_MS, NEAR_MS } from '../js/status.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/export.json', import.meta.url), 'utf8'));
 const snapshot = buildSnapshot(structuredClone(FIXTURE));
@@ -135,5 +135,27 @@ describe('upcoming', () => {
       boosts: { clocktower_cooldown: 99 },
     });
     assert.deepEqual(upcoming(tied, 0).map((event) => event.kind), ['item', 'helper-turn', 'clocktower']);
+  });
+});
+
+describe('urgency', () => {
+  it('hai mốc là 2 giờ và 8 giờ', () => {
+    assert.equal(SOON_MS, 2 * 3600 * 1000);
+    assert.equal(NEAR_MS, 8 * 3600 * 1000);
+  });
+
+  it('còn trên 8 giờ thì không tô', () => {
+    assert.equal(urgency(NEAR_MS + 1), null);
+  });
+
+  it('còn trên 2 giờ tới đúng 8 giờ là near', () => {
+    assert.equal(urgency(NEAR_MS), 'near');
+    assert.equal(urgency(SOON_MS + 1), 'near');
+  });
+
+  it('còn đúng 2 giờ trở xuống là soon, kể cả 0 và số âm', () => {
+    assert.equal(urgency(SOON_MS), 'soon');
+    assert.equal(urgency(0), 'soon');
+    assert.equal(urgency(-1000), 'soon');
   });
 });
