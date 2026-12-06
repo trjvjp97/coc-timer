@@ -7,6 +7,11 @@ export const LAB_ASSISTANT = 93000001;
 const TAG_PATTERN = /^#[0-9A-Z]{3,}$/;
 // Date chỉ biểu diễn tới 8.64e15 ms; timestamp (giây) lớn hơn là dữ liệu hỏng và làm phép tính ms mất chính xác.
 const MAX_TIMESTAMP_SECONDS = 8.64e12;
+// Export thật chỉ khoảng 10 KB; chuỗi quá lớn là dữ liệu hỏng và làm app chạy rất chậm.
+const MAX_EXPORT_LENGTH = 256 * 1024;
+// Export có thời gian sau giờ máy quá 24 giờ là dữ liệu hỏng (hoặc giờ máy sai). Nếu lưu, mọi bản thật
+// về sau đều bị coi là cũ hơn và acc bị khoá.
+const MAX_FUTURE_MS = 24 * 3600 * 1000;
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -17,15 +22,20 @@ export function isExport(value) {
     && Number.isInteger(value.timestamp) && value.timestamp > 0 && value.timestamp <= MAX_TIMESTAMP_SECONDS;
 }
 
-// Đọc chuỗi người dùng dán vào. Trả về { ok: true, value } hoặc { ok: false, error: 'json' | 'format' }.
-export function readExport(text) {
+// Đọc chuỗi dán vào hoặc tải về. Trả về { ok: true, value } hoặc
+// { ok: false, error: 'json' | 'format' | 'future' }.
+export function readExport(text, now = Date.now()) {
+  const source = String(text).trim();
+  if (source.length > MAX_EXPORT_LENGTH) return { ok: false, error: 'format' };
   let value;
   try {
-    value = JSON.parse(String(text).trim());
+    value = JSON.parse(source);
   } catch {
     return { ok: false, error: 'json' };
   }
-  return isExport(value) ? { ok: true, value } : { ok: false, error: 'format' };
+  if (!isExport(value)) return { ok: false, error: 'format' };
+  if (value.timestamp * 1000 > now + MAX_FUTURE_MS) return { ok: false, error: 'future' };
+  return { ok: true, value };
 }
 
 // ID dùng trong logic (spec mục 4).

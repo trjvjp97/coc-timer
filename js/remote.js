@@ -33,7 +33,7 @@ async function getText(fetchFn, url) {
 }
 
 // Tải accounts.json rồi tải từng link. Trả về mảng { name, url, value } (export hợp lệ)
-// hoặc { name, url, error } với error là 'network', 'json' hoặc 'format'.
+// hoặc { name, url, error } với error là 'network', 'json', 'format' hoặc 'future'.
 // Không đọc được accounts.json thì trả về mảng rỗng: app vẫn dùng dữ liệu đã lưu.
 export async function fetchRemoteAccounts(fetchFn = defaultFetch) {
   let config;

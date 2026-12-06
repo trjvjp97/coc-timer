@@ -70,6 +70,11 @@ describe('fetchRemoteAccounts', () => {
     assert.deepEqual(await fetchRemoteAccounts(fetchFn), [{ name: 'Main account', url: MAIN, error: 'format' }]);
   });
 
+  it('bản export có thời gian ở tương lai thì báo future', async () => {
+    const { fetchFn } = fakeFetch({ './accounts.json': JSON.stringify([{ name: 'Main account', url: MAIN }]), [MAIN]: exportText('#MAIN0001', 4e9) });
+    assert.deepEqual(await fetchRemoteAccounts(fetchFn), [{ name: 'Main account', url: MAIN, error: 'future' }]);
+  });
+
   it('không đọc được accounts.json thì trả về mảng rỗng', async () => {
     assert.deepEqual(await fetchRemoteAccounts(fakeFetch({}).fetchFn), []);
     assert.deepEqual(await fetchRemoteAccounts(fakeFetch({ './accounts.json': '{hỏng' }).fetchFn), []);

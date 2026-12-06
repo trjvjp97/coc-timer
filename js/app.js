@@ -22,6 +22,7 @@ const IDLE_TEXT = { lab: 'Lab trống', pet: 'Pet House trống', starLab: 'Star
 const IMPORT_ERRORS = {
   json: 'Không đọc được JSON. Hãy dán đúng nội dung đã copy từ game.',
   format: 'Đây không phải dữ liệu export của Clash of Clans (thiếu tag hoặc timestamp).',
+  future: 'Thời gian export ở tương lai so với giờ trên máy. Kiểm tra lại giờ máy hoặc nội dung đã dán.',
   'storage-error': 'Không lưu được: trình duyệt chặn hoặc hết chỗ lưu.',
 };
 
@@ -102,7 +103,8 @@ function render() {
   const renameFocused = document.activeElement?.closest('.rename') != null;
   renderedDay = dayKey(now);
   const hasAccounts = accounts.length > 0;
-  $('empty').hidden = hasAccounts;
+  // Lần đầu mở trên máy mới: đang tải acc mặc định thì chưa hiện hướng dẫn "Chưa có acc nào".
+  $('empty').hidden = hasAccounts || syncing;
   $('timeline-view').hidden = !hasAccounts || view !== 'timeline';
   $('accounts-view').hidden = !hasAccounts || view !== 'accounts';
   for (const node of document.querySelectorAll('[data-view]')) {
@@ -110,7 +112,7 @@ function render() {
   }
   if (hasAccounts && view === 'timeline') renderTimeline(now);
   if (hasAccounts && view === 'accounts') renderAccounts(now);
-  renderNamesStatus(now);
+  renderFooter(now);
   nextChangeAt = findNextChange(now);
   if (renameFocused) focusRenameInput({ preventScroll: true });
 }
@@ -260,10 +262,9 @@ function cardMenu(account) {
     render();
     focusRenameInput(); // focus ngay trong lúc xử lý cú chạm, để iPhone bật bàn phím
   }));
-  // Acc mặc định không có nút Xoá: lần mở sau nó lại được tải từ accounts.json.
-  if (!account.url) {
-    menu.append(button(armed ? 'Bấm lần nữa để xoá' : 'Xoá', () => onDelete(account.tag), armed ? 'danger' : null));
-  }
+  // Acc mặc định cũng xoá được: lần đồng bộ sau nó được tải lại bản mới nhất (dùng như nút làm mới khi
+  // dữ liệu lưu bị hỏng); acc đã bỏ khỏi accounts.json thì xoá hẳn.
+  menu.append(button(armed ? 'Bấm lần nữa để xoá' : 'Xoá', () => onDelete(account.tag), armed ? 'danger' : null));
   menu.append(button('Đóng', () => {
     menuTag = null;
     disarmDelete();
@@ -385,7 +386,7 @@ function helperBlock(snapshot, now) {
   return block;
 }
 
-function renderNamesStatus(now) {
+function renderFooter(now) {
   let text = 'Chưa tải được tên mục, sẽ thử lại.';
   if (gameData?.fetchedAt) text = `Tên mục: clash-of-clans-data (MIT), cập nhật ${formatDateTime(gameData.fetchedAt, now)}.`;
   else if (namesLoading) text = 'Đang tải tên mục…';
@@ -423,14 +424,14 @@ function hasUnknownIds() {
 
 async function refreshNames() {
   namesLoading = true;
-  renderNamesStatus(Date.now());
+  renderFooter(Date.now());
   const fresh = await refreshGameData({ now: Date.now(), hasUnknownIds: hasUnknownIds() });
   namesLoading = false;
   if (fresh) {
     gameData = fresh;
     render();
   } else {
-    renderNamesStatus(Date.now());
+    render();
   }
 }
 
@@ -440,14 +441,29 @@ async function refreshNames() {
 async function syncRemote() {
   if (syncing || Date.now() - lastSyncAt < SYNC_INTERVAL_MS) return;
   syncing = true;
-  const results = await fetchRemoteAccounts();
-  syncing = false;
-  lastSyncAt = Date.now();
+  if (accounts.length === 0) {
+    syncText = 'Đang tải acc mặc định…';
+    render();
+  }
+  let results;
+  try {
+    results = await fetchRemoteAccounts();
+  } finally {
+    syncing = false;
+    lastSyncAt = Date.now();
+  }
+  if (results.length === 0) {
+    syncText = '';
+    render();
+    return;
+  }
   if (results.length === 0) return;
   let changed = false;
   for (const result of results) {
     if (!result.value) continue;
-    const stored = loadAccounts().find((account) => account.tag === result.value.tag);
+    // So với danh sách đang hiện (không phải storage): nếu tab khác đã ghi bản mới vào storage thì
+    // importExport trả 'updated' và tab này đọc lại, vẽ lại.
+    const stored = accounts.find((account) => account.tag === result.value.tag);
     if (stored && stored.url === result.url && stored.export.timestamp === result.value.timestamp) continue;
     const { status } = importExport(result.value, { name: result.name, url: result.url });
     if (status === 'added' || status === 'updated') changed = true;
@@ -462,7 +478,7 @@ async function syncRemote() {
     render();
     refreshNames();
   } else {
-    renderNamesStatus(Date.now());
+    render();
   }
 }
 

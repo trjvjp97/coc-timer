@@ -45,6 +45,19 @@ describe('readExport', () => {
     assert.deepEqual(readExport(''), { ok: false, error: 'json' });
   });
 
+  it('báo lỗi future khi thời gian export sau giờ máy quá 24 giờ', () => {
+    const now = 1796556491000;
+    const at = (seconds) => `{"tag":"#TEST0001","timestamp":${seconds}}`;
+    assert.equal(readExport(at(1796556491 + 23 * 3600), now).ok, true);
+    assert.deepEqual(readExport(at(1796556491 + 25 * 3600), now), { ok: false, error: 'future' });
+    assert.deepEqual(readExport(at(1796556491000), now), { ok: false, error: 'future' }); // nhầm ms thành giây
+  });
+
+  it('chuỗi quá 256 KB thì báo format, không cần parse', () => {
+    const huge = `{"tag":"#TEST0001","timestamp":1,"pad":"${'x'.repeat(256 * 1024)}"}`;
+    assert.deepEqual(readExport(huge), { ok: false, error: 'format' });
+  });
+
   it('báo lỗi format khi parse được nhưng không phải bản export', () => {
     assert.deepEqual(readExport('[1, 2]'), { ok: false, error: 'format' });
     assert.deepEqual(readExport('{"tag":"#TEST0001"}'), { ok: false, error: 'format' });
