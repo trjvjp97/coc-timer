@@ -26,6 +26,12 @@ describe('isExport', () => {
     assert.equal(isExport({ tag: '#TEST0001', timestamp: 0 }), false);
     assert.equal(isExport({ tag: '#TEST0001', timestamp: 1.5 }), false);
   });
+
+  it('từ chối timestamp vượt giới hạn của Date', () => {
+    assert.equal(isExport({ tag: '#TEST0001', timestamp: 8.64e12 }), true);
+    assert.equal(isExport({ tag: '#TEST0001', timestamp: 8.64e12 + 1 }), false);
+    assert.equal(isExport({ tag: '#TEST0001', timestamp: 5.07e39 }), false);
+  });
 });
 
 describe('readExport', () => {

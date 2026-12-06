@@ -5,14 +5,16 @@ export const BUILDER_APPRENTICE = 93000000;
 export const LAB_ASSISTANT = 93000001;
 
 const TAG_PATTERN = /^#[0-9A-Z]{3,}$/;
+// Date chỉ biểu diễn tới 8.64e15 ms; timestamp (giây) lớn hơn là dữ liệu hỏng và làm phép tính ms mất chính xác.
+const MAX_TIMESTAMP_SECONDS = 8.64e12;
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// Bản export hợp lệ: object có tag dạng "#..." và timestamp là số nguyên dương (giây).
+// Bản export hợp lệ: object có tag dạng "#..." và timestamp là số nguyên dương (giây), không vượt giới hạn của Date.
 export function isExport(value) {
   return isObject(value)
     && typeof value.tag === 'string' && TAG_PATTERN.test(value.tag)
-    && Number.isInteger(value.timestamp) && value.timestamp > 0;
+    && Number.isInteger(value.timestamp) && value.timestamp > 0 && value.timestamp <= MAX_TIMESTAMP_SECONDS;
 }
 
 // Đọc chuỗi người dùng dán vào. Trả về { ok: true, value } hoặc { ok: false, error: 'json' | 'format' }.
@@ -138,9 +140,11 @@ function applyEstimates(items, helpers, timestamp) {
   for (const item of items) {
     if (item.helperId === null) continue;
     const helper = helpers.find((h) => h.id === item.helperId);
-    if (!helper || helper.level <= 0) continue;
+    // timestamp quá lớn làm phép tính ngược từ ms mất chính xác: chỉ ước tính khi remaining còn trong giới hạn timer.
+    const remaining = item.rawEndAt / 1000 - timestamp;
+    if (!helper || helper.level <= 0 || !isTimer(remaining)) continue;
     const seconds = helperFinishSeconds({
-      remaining: item.rawEndAt / 1000 - timestamp,
+      remaining,
       workRate: helper.level,
       cooldown: helper.readyAt === null ? 0 : helper.readyAt / 1000 - timestamp,
     });

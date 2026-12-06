@@ -157,3 +157,10 @@ describe('dữ liệu cố tình phá', () => {
     assert.deepEqual(snapshot.items, []);
   });
 });
+
+describe('timestamp khổng lồ', () => {
+  it('không làm treo ước tính', () => {
+    const value = JSON.parse('{"tag":"#TEST0002","timestamp":5.07e+39,"buildings":[{"data":1000070,"lvl":9,"timer":60,"helper_recurrent":true}],"helpers":[{"data":93000000,"lvl":1}]}');
+    assert.equal(buildSnapshot(value).items[0].estimated, false);
+  });
+});
