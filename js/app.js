@@ -516,3 +516,11 @@ rebuildSnapshots();
 render();
 setInterval(tick, TICK_MS);
 refreshNames();
+
+// ---------- Service worker ----------
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch((error) => {
+    console.warn('Không đăng ký được service worker:', error);
+  });
+}
