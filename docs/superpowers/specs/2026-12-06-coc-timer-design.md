@@ -108,11 +108,12 @@ ID dùng trong logic:
 
 ### 5.1 Kiểm tra
 
-`readExport(text)` trả về một trong các giá trị sau:
+`readExport(text, now = Date.now())` dùng cho cả JSON dán vào lẫn JSON tải từ link (mục 9.1), trả về một trong các giá trị sau:
 
 - `{ ok: true, value }`: `value` là object, có `tag` là chuỗi khớp `/^#[0-9A-Z]{3,}$/` và có `timestamp` là số nguyên dương, không quá 8.64e12 (giới hạn của `Date`, tính bằng giây). Timestamp lớn hơn là dữ liệu hỏng, hiển thị thành "NaN" và làm phép tính ms mất chính xác.
 - `{ ok: false, error: 'json' }`: `text` (đã trim) không parse được bằng `JSON.parse`.
-- `{ ok: false, error: 'format' }`: parse được nhưng không thỏa điều kiện của `value`.
+- `{ ok: false, error: 'format' }`: parse được nhưng không thỏa điều kiện của `value`, hoặc chuỗi (đã trim) dài quá 256 KB. Export thật chỉ khoảng 10 KB; chuỗi quá lớn làm app chạy rất chậm nên bị từ chối mà không parse.
+- `{ ok: false, error: 'future' }`: `timestamp * 1000` lớn hơn `now` quá 24 giờ (dữ liệu hỏng, nhầm ms thành giây, hoặc giờ máy sai). Nếu lưu bản này thì mọi bản thật về sau đều bị coi là cũ hơn và acc bị khoá.
 
 `buildSnapshot(value)` giả định `value` đã hợp lệ. Các trường thiếu hoặc sai kiểu bên trong được bỏ qua chứ không làm hàm lỗi.
 
@@ -316,7 +317,7 @@ Người dùng lưu JSON export của mình lên jstash (link public, sửa đư
 
 - `parseRemoteConfig(value)`: giữ phần tử có `name` là chuỗi khác rỗng và `url` là link `https:` hợp lệ; không phải mảng thì trả về `[]`.
 - `fetchRemoteAccounts(fetchFn)`: tải `./accounts.json`, rồi tải từng link song song. Mọi request dùng `cache: 'no-cache'` (luôn hỏi lại server, jstash trả `ETag` nên không đổi thì rất nhẹ) và tự huỷ sau 15 giây. Nội dung được kiểm tra bằng `readExport`. Kết quả theo đúng thứ tự trong file: `{ name, url, value }` khi hợp lệ, hoặc `{ name, url, error }` với `error` là `'network'`, `'json'` hoặc `'format'`. Không đọc được `accounts.json` thì trả về `[]`.
-- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Với mỗi kết quả hợp lệ: bỏ qua nếu acc đã lưu có cùng `url` và cùng `timestamp`; ngược lại gọi `importExport(value, { name, url })`. Vì vậy bản mới hơn thay bản cũ, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
+- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Khi đang tải mà chưa có acc nào (lần đầu mở trên máy mới), app ẩn khung "Chưa có acc nào" và ghi "Đang tải acc mặc định…" ở chân trang. Với mỗi kết quả hợp lệ: bỏ qua nếu acc trong danh sách đang hiện (không phải danh sách trong storage) có cùng `url` và cùng `timestamp`; ngược lại gọi `importExport(value, { name, url })`. So với danh sách đang hiện để khi tab khác đã ghi bản mới vào storage, tab này vẫn đọc lại và vẽ lại. Vì vậy bản mới hơn thay bản cũ, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
 - Có thay đổi thì đọc lại danh sách acc, dựng lại snapshot, vẽ lại và kiểm tra làm mới bảng tên.
 - Acc mặc định được lưu như acc thường nên xem được khi offline. `accounts.json` nằm trong `ASSETS` của service worker.
 
@@ -357,6 +358,7 @@ Mọi hàm dùng múi giờ của máy.
 - Lỗi hiện ngay trong hộp thoại (vùng `aria-live`), hộp thoại vẫn mở. Với lỗi nằm ở nội dung đã dán (`json`, `format`, `older`), ô dán có thêm `aria-invalid="true"`, và thuộc tính này được gỡ khi người dùng sửa nội dung:
   - `json`: "Không đọc được JSON. Hãy dán đúng nội dung đã copy từ game."
   - `format`: "Đây không phải dữ liệu export của Clash of Clans (thiếu tag hoặc timestamp)."
+  - `future`: "Thời gian export ở tương lai so với giờ trên máy. Kiểm tra lại giờ máy hoặc nội dung đã dán."
   - `older`: "Bản này cũ hơn bản đang lưu của <tên acc> (bản đang lưu export lúc <formatDateTime(timestamp của bản đang lưu × 1000, now)>). Giữ nguyên bản đang lưu."
   - `storage-error`: "Không lưu được: trình duyệt chặn hoặc hết chỗ lưu."
 
@@ -384,7 +386,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
   - Tên acc (kèm tag nếu tên khác tag), `TH<townHall>`, `BH<builderHall>` (nếu có), chữ `jstash` với acc mặc định, và "cập nhật <formatAge>". Phần "cập nhật" đổi sang màu vàng khi bản export đã cũ hơn 24 giờ.
   - Nút ⋯ mở 3 nút:
     - Đổi tên: ô nhập ngay trên thẻ, tối đa 24 ký tự. Enter để lưu, Esc để huỷ. Ô nhập nhận focus ngay trong lúc xử lý cú chạm (để iPhone bật bàn phím). Nếu thẻ bị vẽ lại giữa chừng thì chữ đang gõ được giữ lại, và ô nhập mới chỉ nhận lại focus khi ô cũ đang có focus. Lưu xong thì dựng lại snapshot từ danh sách đọc lại từ storage (có thể có acc do tab khác vừa nhập).
-    - Xoá (không có ở acc mặc định, mục 9.1): bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây. Lần bấm xác nhận đến sớm hơn 0,5 giây bị bỏ qua, để một cú chạm đúp không xoá nhầm. Bấm ⋯ hoặc Đổi tên thì huỷ trạng thái chờ xoá.
+    - Xoá (có ở mọi acc; acc mặc định bị xoá sẽ được tải lại ở lần đồng bộ sau, nên nút này cũng là cách làm mới khi dữ liệu lưu bị hỏng; acc đã bỏ khỏi `accounts.json` thì xoá hẳn): bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây. Lần bấm xác nhận đến sớm hơn 0,5 giây bị bỏ qua, để một cú chạm đúp không xoá nhầm. Bấm ⋯ hoặc Đổi tên thì huỷ trạng thái chờ xoá.
     - Khi menu mở đủ 3 nút mà không đủ chỗ, menu xuống hàng dưới thay vì bóp tên acc.
     - Đóng: đóng menu.
 - **Dòng chỗ trống** từ `slotStatus`: "Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống · BB <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ. Chỗ đang trống được tô nổi bật.
@@ -408,7 +410,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 ### 11.6 Chân trang
 
-- Trạng thái đồng bộ acc mặc định: "Đã kiểm tra dữ liệu mới của acc mặc định lúc HH:MM.", hoặc "Không tải được <tên các acc> từ link trong accounts.json, đang dùng bản đã lưu." Chưa đồng bộ xong lần nào thì để trống.
+- Trạng thái đồng bộ acc mặc định: "Đã kiểm tra dữ liệu mới của acc mặc định lúc HH:MM.", hoặc "Không tải được <tên các acc> từ link trong accounts.json, đang dùng bản đã lưu." Đang tải lần đầu khi chưa có acc nào thì ghi "Đang tải acc mặc định…". Chưa đồng bộ xong lần nào, hoặc không đọc được `accounts.json`, thì để trống.
 - Nguồn tên mục: "Tên mục: clash-of-clans-data (MIT)", kèm thời điểm `fetchedAt`. Chưa có dữ liệu thì ghi "Đang tải tên mục…" trong lúc đang tải, và "Chưa tải được tên mục, sẽ thử lại." khi tải lỗi.
 - Dòng miễn trừ của Supercell, giữ nguyên tiếng Anh: "This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: www.supercell.com/fan-content-policy."
 
@@ -454,7 +456,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Dữ liệu theo máy:** mỗi trình duyệt trên mỗi máy lưu riêng. Trên iPhone, Safari và app đã thêm vào màn hình chính cũng lưu riêng. Xoá dữ liệu trình duyệt thì mất.
 - **Dữ liệu acc hỏng:** acc có bản export không còn hợp lệ (dữ liệu hỏng, hoặc sau này siết điều kiện của `isExport`) bị bỏ qua khi đọc, và mất hẳn ở lần ghi kế tiếp (nhập, đổi tên, xoá). App không giữ bản sao lưu; nhập lại JSON từ game là khôi phục được.
 - **Đồng hồ máy:** đếm ngược dựa trên giờ của thiết bị. Giờ máy sai thì kết quả sai theo.
-- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Acc mặc định không có nút Xoá, vì xoá rồi lần mở sau nó lại được tải về.
+- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Nếu jstash cho người khác sửa nội dung chỉ cần biết link, thì ai xem repo cũng có thể đổi dữ liệu hai acc này. Ảnh hưởng giới hạn ở việc hiện sai số liệu: dữ liệu không vào được HTML, export có thời gian ở tương lai bị từ chối, và nút Xoá giúp tải lại bản đúng sau khi sửa lại jstash.
 - **Bộ dữ liệu bên ngoài:** nếu gói clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`. Gói npm chỉ có đồ mới khi tác giả phát hành bản mới (bản 0.19.1 ra ngày 29/10/2026, trong khi repo GitHub cập nhật liên tục), nên tên của đồ vừa ra trong game có thể hiện `#<ID>` một thời gian.
 
 ## 15. Kiểm thử
@@ -464,7 +466,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đã thay bằng `#TEST0001`. `timestamp = 1796556491` tương ứng 18:28:11 Chủ Nhật 06/12/2026 (UTC+7).
 
 - `parse.js`:
-  - `readExport`: chuỗi không phải JSON, JSON không phải object, thiếu tag, tag sai dạng, timestamp không phải số nguyên dương, timestamp vượt giới hạn của `Date`, chuỗi có khoảng trắng hai đầu.
+  - `readExport`: chuỗi không phải JSON, JSON không phải object, thiếu tag, tag sai dạng, timestamp không phải số nguyên dương, timestamp vượt giới hạn của `Date`, chuỗi có khoảng trắng hai đầu, thời gian ở tương lai quá 24 giờ (`future`, kể cả trường hợp nhầm ms thành giây), chuỗi quá 256 KB.
   - Fixture ra đúng 10 item:
 
     | section | id | level | Giờ xong (ms) | Ước tính |
@@ -511,7 +513,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
   - `shouldRefresh`: cả 3 điều kiện, các trường hợp đang bị giới hạn (5 phút khi chưa có dữ liệu, 1 giờ cho hai trường hợp còn lại).
   - `nameOf` với ID có và chưa có trong bảng.
   - `itemTitle`: mục thường, module Crafting Station, Town Hall với vũ khí chưa max, đã max, và khi `thWeaponMax` chưa có.
-- `remote.js` (dùng `fetch` giả): `parseRemoteConfig` giữ và bỏ đúng phần tử; `fetchRemoteAccounts` trả kết quả đúng thứ tự gồm hợp lệ, lỗi `json`, `format`, `network`; mọi request có `cache: 'no-cache'` và `signal`; không đọc được `accounts.json` thì trả về `[]`.
+- `remote.js` (dùng `fetch` giả): `parseRemoteConfig` giữ và bỏ đúng phần tử; `fetchRemoteAccounts` trả kết quả đúng thứ tự gồm hợp lệ, lỗi `json`, `format`, `network`, `future`; mọi request có `cache: 'no-cache'` và `signal`; không đọc được `accounts.json` thì trả về `[]`.
 - `accounts.js` (dùng localStorage giả):
   - Đọc khi chưa có dữ liệu, JSON hỏng, phần tử hỏng.
   - Ra đủ các status `added`, `updated`, `older`, `storage-error`.
