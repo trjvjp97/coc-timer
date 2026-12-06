@@ -49,7 +49,12 @@ README.md                 tính năng, cách lấy JSON, chạy trên máy, depl
 
 `js/status.js` là module được tách thêm so với bản kiến trúc trình bày lúc brainstorming. Mục đích là để logic phụ thuộc thời điểm hiện tại (chỗ trống, việc cần làm, sự kiện) có unit test riêng, không nằm trong `app.js`.
 
-Quan hệ phụ thuộc: `app.js` dùng mọi module còn lại. `parse.js` dùng `estimate.js`. `status.js` chỉ làm việc trên snapshot do `parse.js` tạo ra (không import module nào). `names.js`, `accounts.js`, `format.js` và `estimate.js` không phụ thuộc module nào.
+Quan hệ phụ thuộc:
+- `app.js` dùng mọi module còn lại.
+- `parse.js` dùng `estimate.js`.
+- `status.js` làm việc trên snapshot do `parse.js` tạo ra, chỉ import hằng số ID trợ thủ từ `parse.js`.
+- `accounts.js` dùng `isExport` của `parse.js` để lọc dữ liệu hỏng.
+- `names.js`, `format.js` và `estimate.js` không phụ thuộc module nào.
 
 Luồng dữ liệu:
 
@@ -227,17 +232,17 @@ Builder's Apprentice và Lab Assistant không sinh sự kiện "lượt mới", 
 
 ### 8.1 Nguồn
 
-Repo GitHub `chiefpansancolt/clash-of-clans-data`, nhánh `main` (license MIT). Mỗi mục là một file JSON trong `data/`, có `dataId` và `name`. Module của Crafting Station nằm trong mảng `modules`.
+Gói npm `clash-of-clans-data` (license MIT, mã nguồn ở repo GitHub `chiefpansancolt/clash-of-clans-data`), đọc qua jsDelivr. Mỗi mục là một file JSON trong `data/`, có `dataId` và `name`. Module của Crafting Station nằm trong mảng `modules`.
+
+App không đọc thẳng repo GitHub qua jsDelivr (`cdn.jsdelivr.net/gh/...`). Repo nặng 72 MB, vượt giới hạn 50 MB của jsDelivr, nên khi chạy thử có file trả 200, có file trả 403. Gói npm thì tải được đủ cả 197 file, và URL có số phiên bản nên nội dung không bao giờ đổi.
 
 ### 8.2 Tải
 
-`fetchGameData(fetchFn = fetch)`:
-
-1. `GET https://api.github.com/repos/chiefpansancolt/clash-of-clans-data/git/trees/main`, lấy `sha` của phần tử `path === 'data'`, `type === 'tree'`.
-2. `GET https://api.github.com/repos/chiefpansancolt/clash-of-clans-data/git/trees/<sha>?recursive=1`. Từ đó lấy các blob có đường dẫn bắt đầu bằng `home/` hoặc `builder/` và kết thúc bằng `.json`, bỏ `home/hero-equipment/` và `builder/leagues/`. Hiện tại còn khoảng 200 file.
-3. Tải từng file từ `https://cdn.jsdelivr.net/gh/chiefpansancolt/clash-of-clans-data@main/data/<path>` với `{ cache: 'no-cache' }`, tối đa 8 request cùng lúc. Không liệt kê qua API của jsDelivr được, vì repo nặng 72 MB, vượt giới hạn 50 MB của họ.
-4. Thất bại khi bước 1 hoặc 2 lỗi, khi danh sách file ở bước 2 rỗng, hoặc khi hơn 10% số file ở bước 3 lỗi. File lỗi lẻ tẻ thì bỏ qua.
-5. Trả về `extractGameData(objects)`.
+1. `fetchLatestVersion(fetchFn)`: `GET https://data.jsdelivr.com/v1/packages/npm/clash-of-clans-data/resolved?specifier=latest` với `{ cache: 'no-cache' }`, đọc `version`. Thiếu `version` thì báo lỗi.
+2. `fetchGameData(version, fetchFn)`: `GET https://data.jsdelivr.com/v1/packages/npm/clash-of-clans-data@<version>?structure=flat`, lấy `files[].name` có dạng `/data/home/...json` hoặc `/data/builder/...json`, bỏ `/data/home/hero-equipment/` và `/data/builder/leagues/`. Với bản 0.19.1 còn 197 file.
+3. Tải từng file từ `https://cdn.jsdelivr.net/npm/clash-of-clans-data@<version><name>`, tối đa 8 request cùng lúc. URL có số phiên bản nên để trình duyệt cache bình thường.
+4. Thất bại khi bước 2 lỗi, khi danh sách file rỗng, hoặc khi hơn 10% số file ở bước 3 lỗi. File lỗi lẻ tẻ thì bỏ qua.
+5. Trả về `extractGameData(objects)`, với `objects` theo đúng thứ tự file.
 
 Web chỉ đọc JSON bằng `response.json()`, không chạy code của bên thứ ba.
 
@@ -250,7 +255,7 @@ Web chỉ đọc JSON bằng `response.json()`, không chạy code của bên th
 
 ### 8.4 Cache và làm mới
 
-Key `coc-timer:names` lưu `{ fetchedAt, attemptedAt, names, thWeaponMax }`. `fetchedAt` là `null` khi chưa tải thành công lần nào.
+Key `coc-timer:names` lưu `{ version, fetchedAt, attemptedAt, names, thWeaponMax }`. `version` là phiên bản gói npm của dữ liệu đang có. `fetchedAt` là lần gần nhất kiểm tra thành công, là `null` khi chưa thành công lần nào.
 
 `shouldRefresh(cache, now, hasUnknownIds)` trả về `true` khi thỏa một trong các điều kiện:
 
@@ -261,8 +266,9 @@ Key `coc-timer:names` lưu `{ fetchedAt, attemptedAt, names, thWeaponMax }`. `fe
 Cách gọi:
 
 - `app.js` kiểm tra khi tải trang và sau mỗi lần import. `hasUnknownIds` là `true` khi có ID của item hoặc trợ thủ chưa có trong `names`.
-- Mỗi lúc chỉ chạy một lần làm mới. Trước khi tải thì ghi `attemptedAt`.
-- Thành công thì ghi `fetchedAt` cùng dữ liệu mới, rồi vẽ lại. Thất bại thì giữ dữ liệu cũ.
+- `refreshGameData({ now, hasUnknownIds, fetchFn })` lo toàn bộ việc làm mới. Mỗi lúc chỉ chạy một lần: gọi trong lúc đang chạy thì nhận lại đúng promise đang chạy. Trước khi gọi mạng thì ghi `attemptedAt`.
+- Làm mới bắt đầu bằng `fetchLatestVersion`. Nếu phiên bản trùng `version` đang có (và `fetchedAt` khác `null`) thì không tải lại file, chỉ cập nhật `fetchedAt`. Nhờ vậy, mỗi lần kiểm tra khi không có bản mới chỉ tốn 1 request.
+- Thành công thì lưu `{ version, fetchedAt: now, attemptedAt: now, names, thWeaponMax }`, rồi vẽ lại. Thất bại thì giữ dữ liệu cũ và ghi `console.warn`.
 - Đọc hoặc ghi localStorage lỗi thì coi như không có cache, không báo lỗi.
 
 ### 8.5 Đặt tên
@@ -340,6 +346,7 @@ Mọi hàm dùng múi giờ của máy.
   - Giờ (`formatClock`, có `~` nếu là ước tính).
   - Nội dung: `itemTitle` kèm nhãn ở mục 11.1, hoặc "Trợ thủ có lượt mới (<tên>)", hoặc "Clock Tower sẵn sàng".
   - Tên acc và thời gian còn lại (`formatDuration`).
+- Không còn sự kiện nào thì hiện dòng "Không còn mục nào đang chạy. Bắt đầu nâng cấp mới trong game rồi nhập lại JSON."
 
 ### 11.4 Theo acc
 
@@ -347,15 +354,16 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 - **Đầu thẻ:**
   - Tên acc (kèm tag nếu tên khác tag), `TH<townHall>`, `BH<builderHall>` (nếu có) và "cập nhật <formatAge>". Phần "cập nhật" đổi sang màu vàng khi bản export đã cũ hơn 24 giờ.
-  - Nút ⋯ mở 2 lựa chọn:
-    - Đổi tên: ô nhập ngay trên thẻ, tối đa 24 ký tự. Enter để lưu, Esc để huỷ.
+  - Nút ⋯ mở 3 nút:
+    - Đổi tên: ô nhập ngay trên thẻ, tối đa 24 ký tự. Enter để lưu, Esc để huỷ. Chữ đang gõ được giữ lại nếu thẻ bị vẽ lại giữa chừng.
     - Xoá: bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây.
+    - Đóng: đóng menu.
 - **Dòng chỗ trống** từ `slotStatus`: "Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống · BB <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ. Chỗ đang trống được tô nổi bật.
 - **Danh sách mục** chia theo `base`: LÀNG CHÍNH, BUILDER BASE, KHÁC (nhóm rỗng thì ẩn).
   - Mục đã xong đứng đầu, có dấu ✓ và chữ "đã xong".
   - Mục chưa xong xếp theo `endAt`, mỗi dòng hiện `formatDuration` và `formatDateTime`.
 - **TRỢ THỦ** (khi `helpers` không rỗng):
-  - Nếu mọi trợ thủ có cùng `readyAt` khác `null` thì ghi một lần ở tiêu đề: "lượt mới <formatDateTime>". Ngược lại, mỗi dòng tự ghi.
+  - Nếu mọi trợ thủ có cùng `readyAt` khác `null` thì ghi một lần ở tiêu đề: "lượt mới <formatDateTime>" (chỉ khi mốc đó còn ở tương lai). Ngược lại, mỗi dòng có `readyAt` ở tương lai tự ghi " · lượt mới <formatDateTime>".
   - Builder's Apprentice và Lab Assistant: "<tên> lv<level> → <itemTitle của mục được gán>" khi mục đó chưa xong. Nếu chưa được gán hoặc mục được gán đã xong thì ghi "<tên> lv<level> · chưa giao việc" (tô nổi bật).
   - Trợ thủ khác: "<tên> lv<level>". Khi `readyAt` là `null` hoặc đã qua thì thêm "có lượt mới" (tô nổi bật).
 - **Clock Tower** (khi `clockTowerReadyAt !== null`): "Clock Tower sẵn sàng lúc <formatDateTime>", hoặc "Clock Tower sẵn sàng" khi mốc đã qua.
@@ -363,21 +371,21 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 ### 11.5 Đồng hồ
 
 - Khi tải trang: đọc danh sách acc và cache tên, vẽ toàn bộ, kiểm tra làm mới bảng tên, rồi chạy `setInterval(tick, 1000)`.
-- Mỗi lần vẽ toàn bộ, app ghi lại mốc tương lai gần nhất trong mọi `upcoming` (sự kiện xong, trợ thủ có lượt mới, Clock Tower sẵn sàng) và ngày hiện tại.
+- Mỗi lần vẽ toàn bộ, app ghi lại ngày hiện tại và mốc tương lai gần nhất của mọi acc, xét các mốc sau: sự kiện trong `upcoming`, `readyAt` của mọi trợ thủ, và lúc bản export cũ quá 24 giờ.
 - `tick()` chỉ cập nhật chữ đếm ngược (các phần tử có `data-at`) và chữ "cập nhật … trước". Khi đã qua mốc đã ghi, hoặc đã sang ngày khác, thì vẽ lại toàn bộ. Nhờ vậy ô đổi tên đang nhập không bị mất focus mỗi giây.
 - Khi `visibilitychange` chuyển sang `visible` thì gọi `tick()` ngay.
 - Service worker được đăng ký khi tải trang nếu có `navigator.serviceWorker`. Lỗi thì ghi `console.warn`.
 
 ### 11.6 Chân trang
 
-- Nguồn tên mục: "Tên mục: clash-of-clans-data (MIT)", kèm thời điểm `fetchedAt`. Chưa có cache thì ghi "Chưa tải được tên mục, sẽ thử lại."
+- Nguồn tên mục: "Tên mục: clash-of-clans-data (MIT)", kèm thời điểm `fetchedAt`. Chưa có dữ liệu thì ghi "Đang tải tên mục…" trong lúc đang tải, và "Chưa tải được tên mục, sẽ thử lại." khi tải lỗi.
 - Dòng miễn trừ của Supercell, giữ nguyên tiếng Anh: "This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: www.supercell.com/fan-content-policy."
 
 ### 11.7 Bảo mật
 
 - Mọi chuỗi lấy từ JSON hoặc bộ dữ liệu chỉ được đưa vào trang bằng `textContent`, không dùng `innerHTML`.
 - `index.html` có CSP:
-  `default-src 'self'; connect-src 'self' https://api.github.com https://cdn.jsdelivr.net; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'`.
+  `default-src 'self'; connect-src 'self' https://data.jsdelivr.com https://cdn.jsdelivr.net; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'`.
 
 ## 12. PWA
 
@@ -391,7 +399,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
   - Cache `coc-timer-v1`. `install` cache các file của app (`./`, CSS, JS, manifest, icon, không có `./index.html`) rồi `skipWaiting()`.
   - `activate` xoá các cache có prefix `coc-timer-` khác bản hiện tại, rồi `clients.claim()`.
   - `fetch`: chỉ xử lý request GET cùng origin, theo kiểu network-first với `cache: 'no-cache'`. Lỗi mạng thì trả bản trong cache (`ignoreSearch: true`); request điều hướng không có trong cache thì trả `./`.
-  - Request tới GitHub API và jsDelivr không đi qua cache của service worker, vì bảng tên đã được cache trong localStorage (mục 8.4).
+  - Request tới jsDelivr là khác origin nên không đi qua cache của service worker; bảng tên đã được cache trong localStorage (mục 8.4).
   - Khi thêm hoặc bớt file của app: sửa danh sách `ASSETS` và tăng version cache.
 
 ## 13. Xử lý lỗi
@@ -414,7 +422,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Đếm thợ:** luật đếm thợ B.O.B và thợ Builder Base lấy theo Clash Max, chưa đối chiếu được trong game. Thợ Goblin trong sự kiện không có trong JSON.
 - **Dữ liệu theo máy:** mỗi trình duyệt trên mỗi máy lưu riêng. Trên iPhone, Safari và app đã thêm vào màn hình chính cũng lưu riêng. Xoá dữ liệu trình duyệt thì mất.
 - **Đồng hồ máy:** đếm ngược dựa trên giờ của thiết bị. Giờ máy sai thì kết quả sai theo.
-- **Bộ dữ liệu bên ngoài:** nếu repo clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`.
+- **Bộ dữ liệu bên ngoài:** nếu gói clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`. Gói npm chỉ có đồ mới khi tác giả phát hành bản mới (bản 0.19.1 ra ngày 29/10/2026, trong khi repo GitHub cập nhật liên tục), nên tên của đồ vừa ra trong game có thể hiện `#<ID>` một thời gian.
 
 ## 15. Kiểm thử
 
@@ -460,7 +468,9 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag `#GP928JP0
   - Dữ liệu tự tạo: Lab Assistant không có `helper_recurrent` ở mục nào thì có `helper-unassigned`.
 - `names.js`:
   - `extractGameData` với object có `modules`, có `types`, và Town Hall có `weapon.levels`.
-  - `fetchGameData` với `fetch` giả: lọc đúng đường dẫn, gọi đúng URL; báo thất bại khi tải cây thư mục lỗi hoặc khi hơn 10% file lỗi; bỏ qua lỗi lẻ tẻ.
+  - `fetchLatestVersion` với `fetch` giả: đọc đúng `version`, gọi với `cache: 'no-cache'`, báo lỗi khi thiếu `version`.
+  - `fetchGameData` với `fetch` giả: lọc đúng đường dẫn, gọi đúng URL có số phiên bản; báo thất bại khi tải danh sách file lỗi, khi danh sách rỗng hoặc khi hơn 10% file lỗi; bỏ qua lỗi lẻ tẻ.
+  - `refreshGameData`: lần đầu tải đủ; phiên bản không đổi thì chỉ gọi 1 request; có phiên bản mới thì tải lại; không cần kiểm tra thì không gọi mạng; lỗi thì giữ dữ liệu cũ; gọi chồng thì dùng chung một promise.
   - `shouldRefresh`: cả 3 điều kiện, các trường hợp đang bị giới hạn (5 phút khi chưa có dữ liệu, 1 giờ cho hai trường hợp còn lại).
   - `nameOf` với ID có và chưa có trong bảng.
   - `itemTitle`: mục thường, module Crafting Station, Town Hall với vũ khí chưa max, đã max, và khi `thWeaponMax` chưa có.
