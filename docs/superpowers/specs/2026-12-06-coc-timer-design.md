@@ -70,7 +70,7 @@ App lưu nguyên bản export chứ không lưu kết quả đã tính. Nhờ v�
 
 Những điểm đã biết, rút ra từ JSON mẫu và từ code của các web cùng đọc định dạng này:
 
-- `tag`: tag người chơi, ví dụ `"#GP928JP02"`. JSON không có tên người chơi.
+- `tag`: tag người chơi, ví dụ `"#TEST0001"`. JSON không có tên người chơi.
 - `timestamp`: thời điểm export, tính bằng giây Unix.
 - Các mảng mục (`buildings`, `units`, `heroes`, …) có phần tử dạng `{ data, lvl, cnt?, timer?, helper_recurrent?, weapon?, types? }`:
   - `data`: ID của mục.
@@ -428,7 +428,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 **Unit test:** chạy `npm test` (tức `node --test`), không cần cài thêm gì. Test liên quan tới giờ đặt `process.env.TZ = 'Asia/Ho_Chi_Minh'` ở đầu file.
 
-Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag `#GP928JP02` đã thay bằng `#TEST0001`. `timestamp = 1796556491` tương ứng 18:28:11 Chủ Nhật 06/12/2026 (UTC+7).
+Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đã thay bằng `#TEST0001`. `timestamp = 1796556491` tương ứng 18:28:11 Chủ Nhật 06/12/2026 (UTC+7).
 
 - `parse.js`:
   - `readExport`: chuỗi không phải JSON, JSON không phải object, thiếu tag, tag sai dạng, timestamp không phải số nguyên dương, chuỗi có khoảng trắng hai đầu.
