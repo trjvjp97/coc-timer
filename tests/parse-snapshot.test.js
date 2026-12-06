@@ -145,6 +145,16 @@ describe('buildSnapshot với dữ liệu tự tạo', () => {
 
 describe('dữ liệu cố tình phá', () => {
   const base = { tag: '#TEST0002', timestamp: 1000 };
+  it('cooldown quá 1 năm bị bỏ qua, Clock Tower bằng 0 vẫn hợp lệ', () => {
+    const snapshot = buildSnapshot({
+      ...base,
+      helpers: [{ data: 93000002, lvl: 1, helper_cooldown: 1e300 }],
+      boosts: { clocktower_cooldown: 1e300 },
+    });
+    assert.equal(snapshot.helpers[0].readyAt, null);
+    assert.equal(snapshot.clockTowerReadyAt, null);
+    assert.equal(buildSnapshot({ ...base, boosts: { clocktower_cooldown: 0 } }).clockTowerReadyAt, 1000000);
+  });
   it('key trùng tên thuộc tính của Object.prototype vẫn vào nhóm other', () => {
     for (const key of ['constructor', 'toString', '__proto__']) {
       const value = JSON.parse(`{"tag":"#TEST0002","timestamp":1000,"${key}":[{"data":1,"timer":10,"helper_recurrent":true}]}`);

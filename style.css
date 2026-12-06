@@ -139,12 +139,13 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; }
 
 .card .row { grid-template-columns: 1fr auto auto; }
 .card .when { min-width: 88px; text-align: right; color: var(--muted); }
-.card-head { display: flex; align-items: flex-start; gap: 8px; }
-.card-title { flex: 1; min-width: 0; }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+/* flex-basis 12rem: khi menu mở đủ 3 nút mà không đủ chỗ, menu xuống hàng thay vì bóp tên acc. */
+.card-title { flex: 1 1 12rem; min-width: 0; }
 .card-title strong { font-size: 16px; }
 .meta { display: block; font-size: 13px; color: var(--muted); }
 .stale { color: var(--warn); }
-.menu { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.menu { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .slots { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 .slots .free { color: var(--warn); font-weight: 600; }
 .line { margin: 4px 0; }

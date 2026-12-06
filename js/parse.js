@@ -130,7 +130,7 @@ function readHelpers(value, items, timestamp) {
   return entriesOf(value, 'helpers').map((entry) => ({
     id: entry.data,
     level: levelOf(entry),
-    readyAt: isPositive(entry.helper_cooldown) ? (timestamp + entry.helper_cooldown) * 1000 : null,
+    readyAt: isTimer(entry.helper_cooldown) ? (timestamp + entry.helper_cooldown) * 1000 : null,
     assignedKey: items.find((item) => item.helperId === entry.data)?.key ?? null,
   }));
 }
@@ -173,7 +173,9 @@ export function buildSnapshot(value) {
     builderHall,
     items,
     helpers,
-    clockTowerReadyAt: Number.isFinite(clockTower) && clockTower >= 0 ? (timestamp + clockTower) * 1000 : null,
+    clockTowerReadyAt: Number.isFinite(clockTower) && clockTower >= 0 && clockTower <= MAX_TIMER_SECONDS
+      ? (timestamp + clockTower) * 1000
+      : null,
     capacity: readCapacity(buildings, buildings2, builderHall),
   };
 }

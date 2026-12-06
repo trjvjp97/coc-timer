@@ -12,6 +12,7 @@ import {
 const TICK_MS = 1000;
 const STALE_MS = 24 * 3600 * 1000; // bản export cũ hơn mức này thì tô vàng chữ "cập nhật"
 const DELETE_CONFIRM_MS = 3000;
+const DOUBLE_TAP_GUARD_MS = 500; // lần bấm xác nhận đến sớm hơn mức này là cú chạm đúp, bỏ qua
 const MAX_NAME_LENGTH = 24;
 const SLOT_TAGS = { lab: 'Lab', pet: 'Pet', bbBuilder: 'BB', starLab: 'Star Lab' };
 const BASES = [['home', 'Làng chính'], ['builder', 'Builder Base'], ['other', 'Khác']];
@@ -26,7 +27,7 @@ const $ = (id) => document.getElementById(id);
 
 let accounts = loadAccounts(); // [{ tag, name, export }]
 let snapshots = new Map(); // tag → snapshot
-let gameData = loadNamesCache(); // { fetchedAt, attemptedAt, names, thWeaponMax } hoặc null
+let gameData = loadNamesCache(); // { version, fetchedAt, attemptedAt, names, thWeaponMax } hoặc null
 let namesLoading = false;
 let view = loadView();
 let nextChangeAt = Infinity; // mốc gần nhất làm đổi nội dung: tới mốc này thì vẽ lại toàn bộ
@@ -92,6 +93,8 @@ function rebuildSnapshots() {
 
 function render() {
   const now = Date.now();
+  // Thẻ đang đổi tên bị vẽ lại giữa chừng: chỉ trả focus cho ô nhập mới nếu ô cũ đang được focus.
+  const renameFocused = document.activeElement?.closest('.rename') != null;
   renderedDay = dayKey(now);
   const hasAccounts = accounts.length > 0;
   $('empty').hidden = hasAccounts;
@@ -104,6 +107,7 @@ function render() {
   if (hasAccounts && view === 'accounts') renderAccounts(now);
   renderNamesStatus(now);
   nextChangeAt = findNextChange(now);
+  if (renameFocused) focusRenameInput({ preventScroll: true });
 }
 
 // Mốc gần nhất (sau now) làm đổi nội dung ngoài chữ đếm ngược, xét mọi acc.
@@ -222,7 +226,7 @@ function cardHead(account, snapshot, now) {
     snapshot.builderHall !== null ? `BH${snapshot.builderHall}` : null,
   ].filter(Boolean);
   const meta = el('span', 'meta', levels.length > 0 ? `${levels.join(' · ')} · ` : '');
-  const age = el('span', now - snapshot.exportedAt > STALE_MS ? 'stale' : null, `cập nhật ${formatAge(now - snapshot.exportedAt)}`);
+  const age = el('span', now - snapshot.exportedAt >= STALE_MS ? 'stale' : null, `cập nhật ${formatAge(now - snapshot.exportedAt)}`);
   age.dataset.since = String(snapshot.exportedAt);
   meta.append(age);
   title.append(meta);
@@ -235,6 +239,7 @@ function cardMenu(account) {
   if (menuTag !== account.tag) {
     const toggle = button('⋯', () => {
       menuTag = account.tag;
+      disarmDelete();
       render();
     });
     toggle.setAttribute('aria-label', `Tuỳ chọn cho ${account.name}`);
@@ -245,8 +250,10 @@ function cardMenu(account) {
   menu.append(
     button('Đổi tên', () => {
       menuTag = null;
+      disarmDelete();
       editing = { tag: account.tag, value: account.name };
       render();
+      focusRenameInput(); // focus ngay trong lúc xử lý cú chạm, để iPhone bật bàn phím
     }),
     button(armed ? 'Bấm lần nữa để xoá' : 'Xoá', () => onDelete(account.tag), armed ? 'danger' : null),
     button('Đóng', () => {
@@ -266,6 +273,8 @@ function disarmDelete() {
 // Xoá cần bấm 2 lần trong 3 giây, để tránh lỡ tay.
 function onDelete(tag) {
   if (deleteArmed?.tag === tag) {
+    // Cú chạm đúp: lần chạm thứ hai rơi đúng vào nút vừa đổi thành "Bấm lần nữa để xoá". Bỏ qua, chưa xoá.
+    if (Date.now() - deleteArmed.armedAt < DOUBLE_TAP_GUARD_MS) return;
     disarmDelete();
     menuTag = null;
     accounts = deleteAccount(tag);
@@ -276,6 +285,7 @@ function onDelete(tag) {
   disarmDelete();
   deleteArmed = {
     tag,
+    armedAt: Date.now(),
     timer: setTimeout(() => {
       deleteArmed = null;
       render();
@@ -309,11 +319,19 @@ function renameForm(account) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     accounts = renameAccount(account.tag, input.value);
+    rebuildSnapshots(); // danh sách đọc lại từ storage có thể có acc do tab khác vừa nhập
     editing = null;
     render();
   });
-  requestAnimationFrame(() => input.focus());
   return form;
+}
+
+// Focus ô đổi tên (nếu đang hiện) và đặt con trỏ ở cuối chữ.
+function focusRenameInput(options) {
+  const input = document.querySelector('.rename input');
+  if (!input) return;
+  input.focus(options);
+  input.setSelectionRange(input.value.length, input.value.length);
 }
 
 function slotsLine(snapshot, now) {
@@ -413,27 +431,38 @@ async function refreshNames() {
 const dialog = $('import-dialog');
 const importText = $('import-text');
 const importError = $('import-error');
+const pasteButton = $('paste-clipboard');
+
+// Hiện lỗi dưới ô dán. invalid = true khi lỗi nằm ở nội dung đã dán, để trình đọc màn hình biết ô đang sai.
+function showImportError(message, invalid = false) {
+  importError.textContent = message;
+  if (invalid) importText.setAttribute('aria-invalid', 'true');
+  else importText.removeAttribute('aria-invalid');
+}
 
 function openImport() {
   importText.value = '';
-  importError.textContent = '';
+  showImportError('');
   dialog.showModal();
-  importText.focus();
+  if (!pasteButton.autofocus) importText.focus();
 }
 
 $('open-import').addEventListener('click', openImport);
 $('empty-import').addEventListener('click', openImport);
 $('cancel-import').addEventListener('click', () => dialog.close());
 
+importText.addEventListener('input', () => importText.removeAttribute('aria-invalid'));
+
 if (navigator.clipboard?.readText) {
-  const pasteButton = $('paste-clipboard');
   pasteButton.hidden = false;
+  // Màn cảm ứng: focus nút Dán khi mở hộp thoại, để bàn phím không bật lên che các nút.
+  pasteButton.autofocus = matchMedia('(pointer: coarse)').matches;
   pasteButton.addEventListener('click', async () => {
     try {
       importText.value = await navigator.clipboard.readText();
-      importError.textContent = '';
+      showImportError('');
     } catch {
-      importError.textContent = 'Không đọc được clipboard, hãy dán thủ công.';
+      showImportError('Không đọc được clipboard, hãy dán thủ công.');
     }
   });
 }
@@ -442,18 +471,18 @@ $('import-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const parsed = readExport(importText.value);
   if (!parsed.ok) {
-    importError.textContent = IMPORT_ERRORS[parsed.error];
+    showImportError(IMPORT_ERRORS[parsed.error], true);
     return;
   }
   const result = importExport(parsed.value);
   if (result.status === 'older') {
     const stored = result.accounts.find((account) => account.tag === parsed.value.tag);
     const storedAt = formatDateTime(stored.export.timestamp * 1000, Date.now());
-    importError.textContent = `Bản này cũ hơn bản đang lưu của ${stored.name} (bản đang lưu export lúc ${storedAt}). Giữ nguyên bản đang lưu.`;
+    showImportError(`Bản này cũ hơn bản đang lưu của ${stored.name} (bản đang lưu export lúc ${storedAt}). Giữ nguyên bản đang lưu.`, true);
     return;
   }
   if (result.status === 'storage-error') {
-    importError.textContent = IMPORT_ERRORS['storage-error'];
+    showImportError(IMPORT_ERRORS['storage-error']);
     return;
   }
   accounts = result.accounts;
@@ -475,8 +504,12 @@ for (const node of document.querySelectorAll('[data-view]')) {
 
 // ---------- Khởi động ----------
 
+// Mở lại trang hoặc app từ nền (hay gặp với app trên màn hình chính iPhone): cập nhật đồng hồ và kiểm tra
+// lại bảng tên. refreshGameData tự giới hạn số lần nên không tốn request khi không cần.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') tick();
+  if (document.visibilityState !== 'visible') return;
+  tick();
+  refreshNames();
 });
 
 rebuildSnapshots();
