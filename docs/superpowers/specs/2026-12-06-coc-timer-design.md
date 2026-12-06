@@ -161,9 +161,9 @@ Phần tử `buildings` có `types` là mảng: với mỗi `types[t].modules[m]
 
 - `helpers`: với mỗi phần tử có `data` là số, tạo `{ id, level, readyAt, assignedKey }`:
   - `level`: `lvl` nếu là số nguyên không âm, ngược lại là 0.
-  - `readyAt`: `(timestamp + helper_cooldown) * 1000` nếu `helper_cooldown > 0`, ngược lại là `null` (có lượt ngay).
+  - `readyAt`: `(timestamp + helper_cooldown) * 1000` nếu `helper_cooldown` lớn hơn 0 và không quá 1 năm, ngược lại là `null` (có lượt ngay). Giá trị lớn hơn 1 năm là dữ liệu hỏng, sẽ hiển thị thành "NaN".
   - `assignedKey`: `key` của item đầu tiên có `helperId` bằng `id` của trợ thủ này, không có thì là `null`.
-- `clockTowerReadyAt`: `(timestamp + boosts.clocktower_cooldown) * 1000` nếu key này là số không âm, ngược lại là `null`.
+- `clockTowerReadyAt`: `(timestamp + boosts.clocktower_cooldown) * 1000` nếu key này là số từ 0 tới 1 năm, ngược lại là `null`.
 - Ước tính: với item có `helperId`, tìm trợ thủ cùng ID trong `helpers`. Nếu có, `level > 0`, và thời gian còn lại `remaining = rawEndAt / 1000 − timestamp` nằm trong khoảng (0, 1 năm], thì đặt `endAt = (timestamp + helperFinishSeconds({ remaining, workRate: level, cooldown: helper_cooldown ?? 0 })) * 1000` và `estimated = true`. Với dữ liệu hợp lệ, `remaining` đúng bằng `timer`; điều kiện này chặn vòng lặp ước tính khỏi giá trị khổng lồ do sai số làm tròn. Các trường hợp còn lại giữ `endAt = rawEndAt`.
 
 ### 5.7 Snapshot
@@ -269,7 +269,7 @@ Key `coc-timer:names` lưu `{ version, fetchedAt, attemptedAt, names, thWeaponMa
 
 Cách gọi:
 
-- `app.js` kiểm tra khi tải trang và sau mỗi lần import. `hasUnknownIds` là `true` khi có ID của item hoặc trợ thủ chưa có trong `names`.
+- `app.js` kiểm tra khi tải trang, khi trang hiện lại (`visibilitychange` sang `visible`, ví dụ mở lại app từ nền trên iPhone) và sau mỗi lần import. `hasUnknownIds` là `true` khi có ID của item hoặc trợ thủ chưa có trong `names`.
 - `refreshGameData({ now, hasUnknownIds, fetchFn })` lo toàn bộ việc làm mới. Mỗi lúc chỉ chạy một lần: gọi trong lúc đang chạy thì nhận lại đúng promise đang chạy. Trước khi gọi mạng thì ghi `attemptedAt`.
 - Làm mới bắt đầu bằng `fetchLatestVersion`. Nếu phiên bản trùng `version` đang có (và `fetchedAt` khác `null`) thì không tải lại file, chỉ cập nhật `fetchedAt`. Nhờ vậy, mỗi lần kiểm tra khi không có bản mới chỉ tốn 1 request.
 - Thành công thì lưu `{ version, fetchedAt: now, attemptedAt: now, names, thWeaponMax }`, rồi vẽ lại. Nếu tải thiếu file (`complete` là `false`) thì vẫn dùng dữ liệu nhưng lưu `version: null`, để lần làm mới sau (theo các điều kiện ở trên) tải lại đủ thay vì dùng mãi bản thiếu. Thất bại thì giữ dữ liệu cũ và ghi `console.warn`.
@@ -331,8 +331,9 @@ Mọi hàm dùng múi giờ của máy.
 
 - Dùng phần tử `<dialog>` gồm ô dán (textarea), nút "Dán từ clipboard", nút "Lưu" và nút "Huỷ".
 - Nút "Dán từ clipboard" chỉ hiện khi có `navigator.clipboard.readText`. Nếu đọc lỗi (ví dụ bị từ chối quyền) thì hiện "Không đọc được clipboard, hãy dán thủ công."
+- Khi mở hộp thoại: trên màn cảm ứng (`pointer: coarse`), focus vào nút "Dán từ clipboard" để bàn phím không bật lên che các nút. Trên máy tính thì focus vào ô dán.
 - Bấm Lưu: `readExport` → `importExport` → đóng hộp thoại và vẽ lại → kiểm tra làm mới bảng tên (mục 8.4).
-- Lỗi hiện ngay trong hộp thoại (vùng `aria-live`), hộp thoại vẫn mở:
+- Lỗi hiện ngay trong hộp thoại (vùng `aria-live`), hộp thoại vẫn mở. Với lỗi nằm ở nội dung đã dán (`json`, `format`, `older`), ô dán có thêm `aria-invalid="true"`, và thuộc tính này được gỡ khi người dùng sửa nội dung:
   - `json`: "Không đọc được JSON. Hãy dán đúng nội dung đã copy từ game."
   - `format`: "Đây không phải dữ liệu export của Clash of Clans (thiếu tag hoặc timestamp)."
   - `older`: "Bản này cũ hơn bản đang lưu của <tên acc> (bản đang lưu export lúc <formatDateTime(timestamp của bản đang lưu × 1000, now)>). Giữ nguyên bản đang lưu."
@@ -361,8 +362,9 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Đầu thẻ:**
   - Tên acc (kèm tag nếu tên khác tag), `TH<townHall>`, `BH<builderHall>` (nếu có) và "cập nhật <formatAge>". Phần "cập nhật" đổi sang màu vàng khi bản export đã cũ hơn 24 giờ.
   - Nút ⋯ mở 3 nút:
-    - Đổi tên: ô nhập ngay trên thẻ, tối đa 24 ký tự. Enter để lưu, Esc để huỷ. Chữ đang gõ được giữ lại nếu thẻ bị vẽ lại giữa chừng.
-    - Xoá: bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây.
+    - Đổi tên: ô nhập ngay trên thẻ, tối đa 24 ký tự. Enter để lưu, Esc để huỷ. Ô nhập nhận focus ngay trong lúc xử lý cú chạm (để iPhone bật bàn phím). Nếu thẻ bị vẽ lại giữa chừng thì chữ đang gõ được giữ lại, và ô nhập mới chỉ nhận lại focus khi ô cũ đang có focus. Lưu xong thì dựng lại snapshot từ danh sách đọc lại từ storage (có thể có acc do tab khác vừa nhập).
+    - Xoá: bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây. Lần bấm xác nhận đến sớm hơn 0,5 giây bị bỏ qua, để một cú chạm đúp không xoá nhầm. Bấm ⋯ hoặc Đổi tên thì huỷ trạng thái chờ xoá.
+    - Khi menu mở đủ 3 nút mà không đủ chỗ, menu xuống hàng dưới thay vì bóp tên acc.
     - Đóng: đóng menu.
 - **Dòng chỗ trống** từ `slotStatus`: "Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống · BB <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ. Chỗ đang trống được tô nổi bật.
 - **Danh sách mục** chia theo `base`: LÀNG CHÍNH, BUILDER BASE, KHÁC (nhóm rỗng thì ẩn).
@@ -379,7 +381,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - Khi tải trang: đọc danh sách acc và cache tên, vẽ toàn bộ, kiểm tra làm mới bảng tên, rồi chạy `setInterval(tick, 1000)`.
 - Mỗi lần vẽ toàn bộ, app ghi lại ngày hiện tại và mốc tương lai gần nhất của mọi acc, xét các mốc sau: sự kiện trong `upcoming`, `readyAt` của mọi trợ thủ, và lúc bản export cũ quá 24 giờ.
 - `tick()` chỉ cập nhật chữ đếm ngược (các phần tử có `data-at`) và chữ "cập nhật … trước". Khi đã qua mốc đã ghi, hoặc đã sang ngày khác, thì vẽ lại toàn bộ. Nhờ vậy ô đổi tên đang nhập không bị mất focus mỗi giây.
-- Khi `visibilitychange` chuyển sang `visible` thì gọi `tick()` ngay.
+- Khi `visibilitychange` chuyển sang `visible` thì gọi `tick()` ngay và kiểm tra làm mới bảng tên (mục 8.4).
 - Service worker được đăng ký khi tải trang nếu có `navigator.serviceWorker`. Lỗi thì ghi `console.warn`.
 
 ### 11.6 Chân trang
@@ -467,6 +469,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
     - Key trùng tên thuộc tính của `Object.prototype` (`constructor`, `toString`, `__proto__`) vẫn vào nhóm `other`.
     - Timer quá 1 năm bị bỏ qua, kể cả khi có trợ thủ (không bị treo).
     - Gọi thẳng `buildSnapshot` với timestamp khổng lồ (ví dụ 5.07e39) và có trợ thủ: trả về ngay, mục không được ước tính.
+    - `helper_cooldown` hoặc `clocktower_cooldown` quá 1 năm thì mốc tương ứng là `null`; Clock Tower bằng 0 vẫn hợp lệ.
 - `estimate.js`: các ca ở bảng mục 6.
 - `status.js` (dùng snapshot của fixture):
   - Tại `now = exportedAt`: thợ 5/5 bận, thợ BB 2/2 bận, Lab, Pet và Star Lab đều bận, `attention` rỗng.
