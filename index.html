@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://data.jsdelivr.com https://cdn.jsdelivr.net; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Theo dõi thời gian nâng cấp Clash of Clans cho nhiều acc.">
+  <title>CoC Timer</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>CoC Timer</h1>
+    <button type="button" id="open-import" class="primary">＋ Nhập JSON</button>
+    <div class="view-switch" role="group" aria-label="Chế độ xem">
+      <button type="button" data-view="timeline" aria-pressed="true">Dòng thời gian</button>
+      <button type="button" data-view="accounts" aria-pressed="false">Theo acc</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="empty" class="empty" hidden>
+      <h2>Chưa có acc nào</h2>
+      <p>Trong game, vào <b>Settings → More Settings → Data Export</b> rồi bấm <b>Copy</b>. Sau đó bấm nút bên dưới và dán vào.</p>
+      <button type="button" id="empty-import" class="primary">＋ Nhập JSON</button>
+    </section>
+
+    <section id="timeline-view" hidden>
+      <div id="attention" class="attention" hidden>
+        <h2>Cần làm ngay</h2>
+        <ul id="attention-list"></ul>
+      </div>
+      <div id="timeline"></div>
+    </section>
+
+    <section id="accounts-view" class="cards" hidden></section>
+  </main>
+
+  <footer class="footer">
+    <p id="names-status"></p>
+    <p>This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: <a href="https://www.supercell.com/fan-content-policy" rel="noopener">www.supercell.com/fan-content-policy</a>.</p>
+  </footer>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <h2 id="import-title">Nhập JSON</h2>
+      <textarea id="import-text" rows="8" placeholder="Dán JSON đã copy từ game vào đây" aria-label="JSON export" autocomplete="off" spellcheck="false"></textarea>
+      <p id="import-error" class="error" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="button" id="paste-clipboard" hidden>Dán từ clipboard</button>
+        <button type="button" id="cancel-import">Huỷ</button>
+        <button type="submit" class="primary">Lưu</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
