@@ -100,7 +100,7 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; }
 .attention h2 { color: var(--warn); }
 .attention ul, .rows { margin: 0; padding: 0; list-style: none; }
 .attention li { padding: 3px 0; }
-.attention .acc { margin-right: 8px; font-weight: 600; }
+.attention .acc { display: block; font-weight: 600; }
 
 .row {
   display: grid;
@@ -125,6 +125,10 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; }
   font-size: 11px;
   vertical-align: 1px;
 }
+
+/* Dòng "<tên làng>: …" ở khối Cần làm ngay và dòng chỗ trống trên thẻ acc. */
+.village { display: block; }
+.village .base { color: var(--muted); }
 
 /* ---------- Theo acc ---------- */
 

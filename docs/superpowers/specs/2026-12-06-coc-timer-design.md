@@ -351,7 +351,8 @@ Mọi hàm dùng múi giờ của máy.
 - Thanh trên gồm tên app, nút `＋ Nhập JSON` và nút chuyển chế độ (`Dòng thời gian` | `Theo acc`, có `aria-pressed`).
 - Chưa có acc nào: hiện hướng dẫn lấy JSON trong game (Settings → More Settings → Data Export → Copy), kèm nút Nhập JSON.
 - Giờ ước tính hiện kèm `~` phía trước. Item có `helperId` thì có thêm ⚡ sau tên.
-- Item không chiếm thợ làng chính thì có nhãn nhỏ: `Lab`, `Pet`, `BB` (thợ Builder Base), `Star Lab`, `Khác`.
+- Item không chiếm thợ làng chính thì có nhãn nhỏ: `Lab`, `Pet`, `Làng thợ xây` (mọi mục của làng thợ xây, kể cả nghiên cứu ở Star Lab), `Khác`. Trên thẻ acc, nhãn trùng tiêu đề nhóm chứa mục thì bỏ.
+- Giao diện gọi Builder Base là "Làng thợ xây" (cặp với "Làng chính"). Chỗ nào nhắc tới thợ, Lab, Star Lab hay Clock Tower thì cũng cho biết làng: bằng dòng "<tên làng>: …", tiêu đề nhóm hoặc nhãn.
 - Không dùng `prompt()`, `confirm()` hay `alert()`.
 
 ### 11.2 Nhập JSON
@@ -369,9 +370,10 @@ Mọi hàm dùng múi giờ của máy.
 
 ### 11.3 Dòng thời gian (mặc định)
 
-- **Cần làm ngay:** mỗi acc có ít nhất một mục `attention` thì có một dòng: tên acc rồi các mục nối bằng ` · `.
+- **Cần làm ngay:** mỗi acc có ít nhất một mục `attention` thì có một khối: tên acc, rồi mỗi làng có việc một dòng "Làng chính: …", "Làng thợ xây: …" hoặc "Khác: …" (theo thứ tự đó). Các mục trong dòng nối bằng ` · ` và giữ thứ tự của `attention`.
+  - Mục `done` thuộc làng theo `base` của mục. Thợ làng chính, Lab, Pet House và trợ thủ thuộc làng chính. Thợ làng thợ xây, Star Lab và Clock Tower thuộc làng thợ xây.
   - `done`: "<itemTitle> đã xong".
-  - `free`: "N thợ rảnh" hoặc "N thợ BB rảnh".
+  - `free`: "N thợ rảnh" (dòng chứa nó cho biết thợ của làng nào).
   - `idle`: "Lab trống", "Pet House trống", "Star Lab trống".
   - `helper-unassigned`: "<tên trợ thủ> chưa giao việc".
   - `helper-turn`: "<các tên trợ thủ> có lượt mới".
@@ -379,7 +381,7 @@ Mọi hàm dùng múi giờ của máy.
   - Không acc nào có việc thì ẩn cả khối.
 - **Sự kiện:** gộp `upcoming` của mọi acc, xếp theo `at`, chia nhóm theo `dayLabel`. Mỗi dòng gồm:
   - Giờ (`formatClock`, có `~` nếu là ước tính).
-  - Nội dung: `itemTitle` kèm nhãn ở mục 11.1, hoặc "Trợ thủ có lượt mới (<tên>)", hoặc "Clock Tower sẵn sàng".
+  - Nội dung: `itemTitle` kèm nhãn ở mục 11.1, hoặc "Trợ thủ có lượt mới (<tên>)", hoặc "Clock Tower sẵn sàng" kèm nhãn `Làng thợ xây`.
   - Tên acc và thời gian còn lại (`formatDuration`).
 - Không còn sự kiện nào thì hiện dòng "Không còn mục nào đang chạy. Bắt đầu nâng cấp mới trong game rồi nhập lại JSON."
 
@@ -394,15 +396,15 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
     - Xoá (có ở mọi acc; acc mặc định bị xoá sẽ được tải lại ở lần đồng bộ sau, nên nút này cũng là cách làm mới khi dữ liệu lưu bị hỏng; acc đã bỏ khỏi `accounts.json` thì xoá hẳn): bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây. Lần bấm xác nhận đến sớm hơn 0,5 giây bị bỏ qua, để một cú chạm đúp không xoá nhầm. Bấm ⋯ hoặc Đổi tên thì huỷ trạng thái chờ xoá.
     - Khi menu mở đủ 3 nút mà không đủ chỗ, menu xuống hàng dưới thay vì bóp tên acc.
     - Đóng: đóng menu.
-- **Dòng chỗ trống** từ `slotStatus`: "Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống · BB <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ. Chỗ đang trống được tô nổi bật.
-- **Danh sách mục** chia theo `base`: LÀNG CHÍNH, BUILDER BASE, KHÁC (nhóm rỗng thì ẩn).
+- **Dòng chỗ trống** từ `slotStatus`, mỗi làng một dòng: "Làng chính: Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống" và "Làng thợ xây: Thợ <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ; làng thợ xây không còn phần nào thì bỏ cả dòng. Chỗ đang trống được tô nổi bật.
+- **Danh sách mục** chia theo `base`: LÀNG CHÍNH, LÀNG THỢ XÂY, KHÁC (nhóm rỗng thì ẩn).
   - Mục đã xong đứng đầu, có dấu ✓ và chữ "đã xong".
   - Mục chưa xong xếp theo `endAt`, mỗi dòng hiện `formatDuration` và `formatDateTime`.
 - **TRỢ THỦ** (khi `helpers` không rỗng):
   - Nếu mọi trợ thủ có cùng `readyAt` khác `null` thì ghi một lần ở tiêu đề: "lượt mới <formatDateTime>" (chỉ khi mốc đó còn ở tương lai). Ngược lại, mỗi dòng có `readyAt` ở tương lai tự ghi " · lượt mới <formatDateTime>".
   - Builder's Apprentice và Lab Assistant: "<tên> lv<level> → <itemTitle của mục được gán>" khi mục đó chưa xong. Nếu chưa được gán hoặc mục được gán đã xong thì ghi "<tên> lv<level> · chưa giao việc" (tô nổi bật).
   - Trợ thủ khác: "<tên> lv<level>". Khi `readyAt` là `null` hoặc đã qua thì thêm "có lượt mới" (tô nổi bật).
-- **Clock Tower** (khi `clockTowerReadyAt !== null`): "Clock Tower sẵn sàng lúc <formatDateTime>", hoặc "Clock Tower sẵn sàng" khi mốc đã qua.
+- **Clock Tower** (khi `clockTowerReadyAt !== null`): "Clock Tower sẵn sàng lúc <formatDateTime>", hoặc "Clock Tower sẵn sàng" khi mốc đã qua. Dòng này có nhãn `Làng thợ xây`.
 
 ### 11.5 Đồng hồ
 

@@ -16,8 +16,10 @@ const DELETE_CONFIRM_MS = 3000;
 const SYNC_INTERVAL_MS = 60 * 1000; // tải lại acc mặc định (accounts.json) tối đa mỗi phút một lần
 const DOUBLE_TAP_GUARD_MS = 500; // lần bấm xác nhận đến sớm hơn mức này là cú chạm đúp, bỏ qua
 const MAX_NAME_LENGTH = 24;
-const SLOT_TAGS = { lab: 'Lab', pet: 'Pet', bbBuilder: 'BB', starLab: 'Star Lab' };
-const BASES = [['home', 'Làng chính'], ['builder', 'Builder Base'], ['other', 'Khác']];
+const BASES = [['home', 'Làng chính'], ['builder', 'Làng thợ xây'], ['other', 'Khác']];
+const BASE_TITLE = Object.fromEntries(BASES);
+// Mục của làng thợ xây chỉ ghi tên làng: thợ hay Star Lab đã rõ qua tên mục.
+const SLOT_TAGS = { lab: 'Lab', pet: 'Pet', bbBuilder: BASE_TITLE.builder, starLab: BASE_TITLE.builder };
 const IDLE_TEXT = { lab: 'Lab trống', pet: 'Pet House trống', starLab: 'Star Lab trống' };
 const IMPORT_ERRORS = {
   json: 'Không đọc được JSON. Hãy dán đúng nội dung đã copy từ game.',
@@ -79,10 +81,11 @@ function slotTag(item) {
   return SLOT_TAGS[item.slot] ?? null;
 }
 
-function itemName(item) {
+// sectionTitle: tiêu đề nhóm chứa mục trên thẻ acc. Nhãn trùng tiêu đề đó thì bỏ.
+function itemName(item, sectionTitle = null) {
   const node = el('span', 'name', itemTitle(gameData, item) + (item.helperId !== null ? ' ⚡' : ''));
   const tag = slotTag(item);
-  if (tag) node.append(el('span', 'tag', tag));
+  if (tag && tag !== sectionTitle) node.append(el('span', 'tag', tag));
   return node;
 }
 
@@ -91,7 +94,7 @@ const helperNames = (ids) => ids.map((id) => nameOf(gameData, id)).join(', ');
 function attentionText(entry) {
   switch (entry.kind) {
     case 'done': return `${itemTitle(gameData, entry.item)} đã xong`;
-    case 'free': return entry.slot === 'builder' ? `${entry.count} thợ rảnh` : `${entry.count} thợ BB rảnh`;
+    case 'free': return `${entry.count} thợ rảnh`;
     case 'idle': return IDLE_TEXT[entry.slot];
     case 'helper-unassigned': return `${nameOf(gameData, entry.helperId)} chưa giao việc`;
     case 'helper-turn': return `${helperNames(entry.helperIds)} có lượt mới`;
@@ -99,6 +102,23 @@ function attentionText(entry) {
     default: return '';
   }
 }
+
+// Làng của một mục "Cần làm ngay". Trợ thủ chỉ có ở làng chính, Clock Tower chỉ có ở làng thợ xây.
+function attentionBase(entry) {
+  if (entry.kind === 'done') return entry.item.base;
+  if (entry.kind === 'clocktower' || entry.slot === 'bbBuilder' || entry.slot === 'starLab') return 'builder';
+  return 'home';
+}
+
+// Một dòng "<tên làng>: a · b · c". Phần tử là chuỗi hoặc node.
+function villageLine(title, parts) {
+  const line = el('span', 'village');
+  line.append(el('span', 'base', `${title}:`));
+  parts.forEach((part, index) => line.append(index === 0 ? ' ' : ' · ', part));
+  return line;
+}
+
+const builderTag = () => el('span', 'tag', BASE_TITLE.builder);
 
 // ---------- Vẽ ----------
 
@@ -149,7 +169,11 @@ function renderTimeline(now) {
     const entries = attention(snapshots.get(account.tag), now);
     if (entries.length === 0) continue;
     const row = el('li');
-    row.append(el('span', 'acc', account.name), entries.map(attentionText).join(' · '));
+    row.append(el('span', 'acc', account.name));
+    for (const [base, title] of BASES) {
+      const texts = entries.filter((entry) => attentionBase(entry) === base).map(attentionText);
+      if (texts.length > 0) row.append(villageLine(title, texts));
+    }
     list.append(row);
   }
   $('attention').hidden = list.childElementCount === 0;
@@ -181,7 +205,7 @@ function timelineRow(event, now) {
   const what = el('span', 'what');
   if (event.kind === 'item') what.append(itemName(event.item));
   else if (event.kind === 'helper-turn') what.append(el('span', 'name', `Trợ thủ có lượt mới (${helperNames(event.helperIds)})`));
-  else what.append(el('span', 'name', 'Clock Tower sẵn sàng'));
+  else what.append(el('span', 'name', 'Clock Tower sẵn sàng'), builderTag());
   what.append(el('span', 'acc', event.account.name));
   row.append(el('span', 'time', (estimated ? '~' : '') + formatClock(event.at)), what, countdown(event.at, now));
   return row;
@@ -201,23 +225,25 @@ function accountCard(account, snapshot, now) {
     const items = snapshot.items.filter((item) => item.base === base).sort((a, b) => a.endAt - b.endAt);
     if (items.length === 0) continue;
     const rows = el('ul', 'rows');
-    for (const item of items) rows.append(cardRow(item, now));
+    for (const item of items) rows.append(cardRow(item, title, now));
     card.append(el('h3', null, title), rows);
   }
   const helpers = helperBlock(snapshot, now);
   if (helpers) card.append(helpers);
   if (snapshot.clockTowerReadyAt !== null) {
     const ready = snapshot.clockTowerReadyAt <= now;
-    card.append(el('p', ready ? 'line hl' : 'line', ready
+    const line = el('p', ready ? 'line hl' : 'line', ready
       ? 'Clock Tower sẵn sàng'
-      : `Clock Tower sẵn sàng lúc ${formatDateTime(snapshot.clockTowerReadyAt, now)}`));
+      : `Clock Tower sẵn sàng lúc ${formatDateTime(snapshot.clockTowerReadyAt, now)}`);
+    line.append(builderTag());
+    card.append(line);
   }
   return card;
 }
 
-function cardRow(item, now) {
+function cardRow(item, sectionTitle, now) {
   const row = el('li', 'row');
-  const name = itemName(item);
+  const name = itemName(item, sectionTitle);
   if (item.endAt <= now) {
     name.prepend(el('span', 'done', '✓ '));
     row.append(name, el('span', 'left done', 'đã xong'), el('span', 'when'));
@@ -351,20 +377,21 @@ function focusRenameInput(options) {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
+// Chỗ trống của từng làng, mỗi làng một dòng. Chỗ đang trống được tô nổi bật.
 function slotsLine(snapshot, now) {
   const slots = slotStatus(snapshot, now);
-  const busyPart = (label, slot) => [`${label} ${slot.busy ? 'bận' : 'trống'}`, !slot.busy];
-  const parts = [[`Thợ ${slots.builders.free}/${slots.builders.total} rảnh`, slots.builders.free > 0]];
-  parts.push(busyPart('Lab', slots.lab));
-  if (slots.pet) parts.push(busyPart('Pet', slots.pet));
-  if (slots.bbBuilders) parts.push([`BB ${slots.bbBuilders.free}/${slots.bbBuilders.total} rảnh`, slots.bbBuilders.free > 0]);
-  if (slots.starLab) parts.push(busyPart('Star Lab', slots.starLab));
-  const line = el('p', 'slots');
-  parts.forEach(([text, free], index) => {
-    if (index > 0) line.append(' · ');
-    line.append(el('span', free ? 'free' : null, text));
-  });
-  return line;
+  const part = (text, free) => el('span', free ? 'free' : null, text);
+  const builderPart = (slot) => part(`Thợ ${slot.free}/${slot.total} rảnh`, slot.free > 0);
+  const busyPart = (label, slot) => part(`${label} ${slot.busy ? 'bận' : 'trống'}`, !slot.busy);
+  const home = [builderPart(slots.builders), busyPart('Lab', slots.lab)];
+  if (slots.pet) home.push(busyPart('Pet', slots.pet));
+  const builder = [];
+  if (slots.bbBuilders) builder.push(builderPart(slots.bbBuilders));
+  if (slots.starLab) builder.push(busyPart('Star Lab', slots.starLab));
+  const block = el('p', 'slots');
+  block.append(villageLine(BASE_TITLE.home, home));
+  if (builder.length > 0) block.append(villageLine(BASE_TITLE.builder, builder));
+  return block;
 }
 
 function helperBlock(snapshot, now) {
