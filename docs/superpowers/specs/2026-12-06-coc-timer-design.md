@@ -17,6 +17,7 @@ Tiêu chí hoàn thành:
 6. Cài được lên màn hình chính như app (PWA). Sau lần mở đầu, xem được dữ liệu đã lưu khi không có mạng.
 7. `npm test` chạy qua hết. Chạy thử trên trình duyệt không có lỗi console.
 8. README hướng dẫn chạy trên máy và deploy lên GitHub Pages.
+9. Hai acc mặc định của người dùng (Main account, Sub account) ghi trong `accounts.json` của repo. Mở web trên máy nào cũng tự tải bản export mới nhất từ link jstash của hai acc đó (mục 9.1).
 
 ## 2. Phạm vi
 
@@ -34,12 +35,14 @@ js/estimate.js            ước tính giờ xong khi có trợ thủ
 js/status.js              snapshot + thời điểm hiện tại → chỗ trống, việc cần làm, sự kiện sắp tới
 js/names.js               tải, rút gọn và cache bảng ID → tên; đặt tên cho mục
 js/accounts.js            danh sách acc trong localStorage: thêm, thay, đổi tên, xoá
+js/remote.js              đọc accounts.json và tải bản export mới nhất từ các link trong đó
 js/format.js              định dạng thời lượng, giờ, nhãn ngày, "cập nhật … trước"
 js/app.js                 điểm vào: nối DOM, nhập JSON, vẽ 2 chế độ xem, đồng hồ mỗi giây, đăng ký service worker
 sw.js                     service worker (đặt ở gốc để scope bao trùm cả app)
 manifest.webmanifest      PWA manifest
 icons/                    icon.svg (nguồn), icon-192.png, icon-512.png, apple-touch-icon.png (180×180)
-tests/*.test.js           unit test cho parse, estimate, status, names, accounts, format
+accounts.json             danh sách acc mặc định: tên và link JSON public (jstash)
+tests/*.test.js           unit test cho parse, estimate, status, names, accounts, remote, format, và danh sách ASSETS của sw.js
 tests/fixtures/export.json  JSON export mẫu, tag thật đã thay bằng #TEST0001
 package.json              "type": "module"; scripts: start = npx --yes serve@14 -l 8080 . ; test = node --test
 .nojekyll                 tắt Jekyll trên GitHub Pages
@@ -54,6 +57,7 @@ Quan hệ phụ thuộc:
 - `parse.js` dùng `estimate.js`.
 - `status.js` làm việc trên snapshot do `parse.js` tạo ra, chỉ import hằng số ID trợ thủ từ `parse.js`.
 - `accounts.js` dùng `isExport` của `parse.js` để lọc dữ liệu hỏng.
+- `remote.js` dùng `readExport` của `parse.js` để kiểm tra dữ liệu tải về.
 - `names.js`, `format.js` và `estimate.js` không phụ thuộc module nào.
 
 Luồng dữ liệu:
@@ -285,12 +289,12 @@ Cách gọi:
 
 ## 9. Lưu acc (`js/accounts.js`)
 
-Key `coc-timer:accounts` lưu mảng `[{ tag, name, export }]`, theo thứ tự thêm vào. Mọi key localStorage của app đều có prefix `coc-timer:`, vì các repo dưới cùng `<user>.github.io` dùng chung storage.
+Key `coc-timer:accounts` lưu mảng `[{ tag, name, export, url? }]`, theo thứ tự thêm vào. `url` chỉ có ở acc mặc định (mục 9.1), là link nguồn của acc đó. Mọi key localStorage của app đều có prefix `coc-timer:`, vì các repo dưới cùng `<user>.github.io` dùng chung storage.
 
 - `loadAccounts()`: đọc danh sách. Phần tử có `export` không qua được bước kiểm tra ở mục 5.1 thì bị lọc bỏ. Phần tử có `name` không phải chuỗi khác rỗng thì lấy `name = tag`. JSON hỏng hoặc storage bị chặn thì trả về `[]`.
-- `importExport(value)` trả về `{ status, accounts }`:
-  - Tag chưa có: thêm vào cuối với `name = tag`, `status: 'added'`.
-  - Tag đã có và `value.timestamp ≥ export.timestamp` đang lưu: thay `export`, giữ `name`, `status: 'updated'`.
+- `importExport(value, { name, url } = {})` trả về `{ status, accounts }`:
+  - Tag chưa có: thêm vào cuối với `name` đã làm gọn như `renameAccount` (không có thì lấy tag), kèm `url` nếu có, `status: 'added'`.
+  - Tag đã có và `value.timestamp ≥ export.timestamp` đang lưu: thay `export`, giữ `name`, gắn `url` nếu có, `status: 'updated'`.
   - Tag đã có và `value.timestamp <` bản đang lưu: không đổi gì, `status: 'older'`.
   - Ghi storage lỗi: `status: 'storage-error'`, danh sách giữ như trước khi gọi.
 - `renameAccount(tag, name)`: trim, cắt còn tối đa 24 ký tự. Tên rỗng thì đặt lại bằng tag. Trả về danh sách mới.
@@ -298,6 +302,23 @@ Key `coc-timer:accounts` lưu mảng `[{ tag, name, export }]`, theo thứ tự 
 - `renameAccount` và `deleteAccount` bỏ qua lỗi ghi storage.
 
 Key `coc-timer:view` lưu `'timeline'` hoặc `'accounts'`. Giá trị khác hoặc không đọc được thì dùng `'timeline'`.
+
+### 9.1 Acc mặc định (`accounts.json`, `js/remote.js`)
+
+Người dùng lưu JSON export của mình lên jstash (link public, sửa được nội dung tại chính link đó). `accounts.json` ở gốc repo ghi danh sách acc mặc định:
+
+```json
+[
+  { "name": "Main account", "url": "https://j.jstash.app/n2jMfvdaUZQWXAxx7cCi_A" },
+  { "name": "Sub account", "url": "https://j.jstash.app/JxA8KV5HCTJcHbHprqCBtA" }
+]
+```
+
+- `parseRemoteConfig(value)`: giữ phần tử có `name` là chuỗi khác rỗng và `url` là link `https:` hợp lệ; không phải mảng thì trả về `[]`.
+- `fetchRemoteAccounts(fetchFn)`: tải `./accounts.json`, rồi tải từng link song song. Mọi request dùng `cache: 'no-cache'` (luôn hỏi lại server, jstash trả `ETag` nên không đổi thì rất nhẹ) và tự huỷ sau 15 giây. Nội dung được kiểm tra bằng `readExport`. Kết quả theo đúng thứ tự trong file: `{ name, url, value }` khi hợp lệ, hoặc `{ name, url, error }` với `error` là `'network'`, `'json'` hoặc `'format'`. Không đọc được `accounts.json` thì trả về `[]`.
+- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Với mỗi kết quả hợp lệ: bỏ qua nếu acc đã lưu có cùng `url` và cùng `timestamp`; ngược lại gọi `importExport(value, { name, url })`. Vì vậy bản mới hơn thay bản cũ, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
+- Có thay đổi thì đọc lại danh sách acc, dựng lại snapshot, vẽ lại và kiểm tra làm mới bảng tên.
+- Acc mặc định được lưu như acc thường nên xem được khi offline. `accounts.json` nằm trong `ASSETS` của service worker.
 
 ## 10. Định dạng (`js/format.js`)
 
@@ -360,10 +381,10 @@ Mọi hàm dùng múi giờ của máy.
 Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo lưới `repeat(auto-fill, minmax(360px, 1fr))`.
 
 - **Đầu thẻ:**
-  - Tên acc (kèm tag nếu tên khác tag), `TH<townHall>`, `BH<builderHall>` (nếu có) và "cập nhật <formatAge>". Phần "cập nhật" đổi sang màu vàng khi bản export đã cũ hơn 24 giờ.
+  - Tên acc (kèm tag nếu tên khác tag), `TH<townHall>`, `BH<builderHall>` (nếu có), chữ `jstash` với acc mặc định, và "cập nhật <formatAge>". Phần "cập nhật" đổi sang màu vàng khi bản export đã cũ hơn 24 giờ.
   - Nút ⋯ mở 3 nút:
     - Đổi tên: ô nhập ngay trên thẻ, tối đa 24 ký tự. Enter để lưu, Esc để huỷ. Ô nhập nhận focus ngay trong lúc xử lý cú chạm (để iPhone bật bàn phím). Nếu thẻ bị vẽ lại giữa chừng thì chữ đang gõ được giữ lại, và ô nhập mới chỉ nhận lại focus khi ô cũ đang có focus. Lưu xong thì dựng lại snapshot từ danh sách đọc lại từ storage (có thể có acc do tab khác vừa nhập).
-    - Xoá: bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây. Lần bấm xác nhận đến sớm hơn 0,5 giây bị bỏ qua, để một cú chạm đúp không xoá nhầm. Bấm ⋯ hoặc Đổi tên thì huỷ trạng thái chờ xoá.
+    - Xoá (không có ở acc mặc định, mục 9.1): bấm một lần thì nút đổi thành "Bấm lần nữa để xoá" trong 3 giây. Lần bấm xác nhận đến sớm hơn 0,5 giây bị bỏ qua, để một cú chạm đúp không xoá nhầm. Bấm ⋯ hoặc Đổi tên thì huỷ trạng thái chờ xoá.
     - Khi menu mở đủ 3 nút mà không đủ chỗ, menu xuống hàng dưới thay vì bóp tên acc.
     - Đóng: đóng menu.
 - **Dòng chỗ trống** từ `slotStatus`: "Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống · BB <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ. Chỗ đang trống được tô nổi bật.
@@ -383,9 +404,11 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - `tick()` chỉ cập nhật chữ đếm ngược (các phần tử có `data-at`) và chữ "cập nhật … trước". Khi đã qua mốc đã ghi, hoặc đã sang ngày khác, thì vẽ lại toàn bộ. Nhờ vậy ô đổi tên đang nhập không bị mất focus mỗi giây.
 - Khi `visibilitychange` chuyển sang `visible` thì gọi `tick()` ngay và kiểm tra làm mới bảng tên (mục 8.4).
 - Service worker được đăng ký khi tải trang nếu có `navigator.serviceWorker`. Lỗi thì ghi `console.warn`.
+- Đồng bộ acc mặc định (mục 9.1) chạy khi tải trang và khi `visibilitychange` chuyển sang `visible`.
 
 ### 11.6 Chân trang
 
+- Trạng thái đồng bộ acc mặc định: "Đã kiểm tra dữ liệu mới của acc mặc định lúc HH:MM.", hoặc "Không tải được <tên các acc> từ link trong accounts.json, đang dùng bản đã lưu." Chưa đồng bộ xong lần nào thì để trống.
 - Nguồn tên mục: "Tên mục: clash-of-clans-data (MIT)", kèm thời điểm `fetchedAt`. Chưa có dữ liệu thì ghi "Đang tải tên mục…" trong lúc đang tải, và "Chưa tải được tên mục, sẽ thử lại." khi tải lỗi.
 - Dòng miễn trừ của Supercell, giữ nguyên tiếng Anh: "This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: www.supercell.com/fan-content-policy."
 
@@ -393,7 +416,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 - Mọi chuỗi lấy từ JSON hoặc bộ dữ liệu chỉ được đưa vào trang bằng `textContent`, không dùng `innerHTML`.
 - `index.html` có CSP:
-  `default-src 'self'; connect-src 'self' https://data.jsdelivr.com https://cdn.jsdelivr.net; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'`.
+  `default-src 'self'; connect-src 'self' https://data.jsdelivr.com https://cdn.jsdelivr.net https://j.jstash.app; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'`.
 
 ## 12. PWA
 
@@ -404,7 +427,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
   - Icon 192 và 512 dùng `purpose: any`; icon 512 được khai báo thêm một lần với `purpose: maskable`.
 - Icon tự vẽ (đồng hồ cát, không dùng hình của game), thiết kế full-bleed, nội dung nằm trong vùng an toàn 80%. File PNG xuất từ `icons/icon.svg` bằng Chrome headless, commit cả PNG.
 - `sw.js` giống `app-the-duc`:
-  - Cache `coc-timer-v1`. `install` cache các file của app (`./`, CSS, JS, manifest, icon, không có `./index.html`) rồi `skipWaiting()`.
+  - Cache `coc-timer-v1`. `install` cache các file của app (`./`, CSS, JS, `accounts.json`, manifest, icon, không có `./index.html`) rồi `skipWaiting()`.
   - `activate` xoá các cache có prefix `coc-timer-` khác bản hiện tại, rồi `clients.claim()`.
   - `fetch`: chỉ xử lý request GET cùng origin, theo kiểu network-first với `cache: 'no-cache'`. Tải được thì trả response ngay và ghi vào cache ở nền (`event.waitUntil`); lỗi ghi cache (hết chỗ, chế độ riêng tư) bị bỏ qua, không làm hỏng response. Lỗi mạng thì trả bản trong cache (`ignoreSearch: true`, `ignoreVary: true`); request điều hướng không có trong cache thì trả `./`.
   - Request tới jsDelivr là khác origin nên không đi qua cache của service worker; bảng tên đã được cache trong localStorage (mục 8.4).
@@ -431,6 +454,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Dữ liệu theo máy:** mỗi trình duyệt trên mỗi máy lưu riêng. Trên iPhone, Safari và app đã thêm vào màn hình chính cũng lưu riêng. Xoá dữ liệu trình duyệt thì mất.
 - **Dữ liệu acc hỏng:** acc có bản export không còn hợp lệ (dữ liệu hỏng, hoặc sau này siết điều kiện của `isExport`) bị bỏ qua khi đọc, và mất hẳn ở lần ghi kế tiếp (nhập, đổi tên, xoá). App không giữ bản sao lưu; nhập lại JSON từ game là khôi phục được.
 - **Đồng hồ máy:** đếm ngược dựa trên giờ của thiết bị. Giờ máy sai thì kết quả sai theo.
+- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Acc mặc định không có nút Xoá, vì xoá rồi lần mở sau nó lại được tải về.
 - **Bộ dữ liệu bên ngoài:** nếu gói clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`. Gói npm chỉ có đồ mới khi tác giả phát hành bản mới (bản 0.19.1 ra ngày 29/10/2026, trong khi repo GitHub cập nhật liên tục), nên tên của đồ vừa ra trong game có thể hiện `#<ID>` một thời gian.
 
 ## 15. Kiểm thử
@@ -487,12 +511,14 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
   - `shouldRefresh`: cả 3 điều kiện, các trường hợp đang bị giới hạn (5 phút khi chưa có dữ liệu, 1 giờ cho hai trường hợp còn lại).
   - `nameOf` với ID có và chưa có trong bảng.
   - `itemTitle`: mục thường, module Crafting Station, Town Hall với vũ khí chưa max, đã max, và khi `thWeaponMax` chưa có.
+- `remote.js` (dùng `fetch` giả): `parseRemoteConfig` giữ và bỏ đúng phần tử; `fetchRemoteAccounts` trả kết quả đúng thứ tự gồm hợp lệ, lỗi `json`, `format`, `network`; mọi request có `cache: 'no-cache'` và `signal`; không đọc được `accounts.json` thì trả về `[]`.
 - `accounts.js` (dùng localStorage giả):
   - Đọc khi chưa có dữ liệu, JSON hỏng, phần tử hỏng.
   - Ra đủ các status `added`, `updated`, `older`, `storage-error`.
   - `updated` giữ nguyên `name`.
   - Đổi tên: trim, cắt 24 ký tự, tên rỗng thì về tag.
   - Xoá.
+  - `importExport` với `{ name, url }`: acc mới lấy tên đã làm gọn và lưu `url`; acc đã có giữ tên người dùng đặt và gắn `url`; đổi tên vẫn giữ `url`.
 - `format.js`:
   - `formatDuration`: 0, 45 giây, 12m 5s, 4h 21m, 1d 9h, số âm.
   - `formatClock` và `formatDateTime`: cùng ngày, khác ngày.
