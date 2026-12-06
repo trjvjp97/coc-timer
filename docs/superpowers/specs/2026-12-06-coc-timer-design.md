@@ -240,11 +240,13 @@ App không đọc thẳng repo GitHub qua jsDelivr (`cdn.jsdelivr.net/gh/...`). 
 
 ### 8.2 Tải
 
-1. `fetchLatestVersion(fetchFn)`: `GET https://data.jsdelivr.com/v1/packages/npm/clash-of-clans-data/resolved?specifier=latest` với `{ cache: 'no-cache' }`, đọc `version`. Thiếu `version` thì báo lỗi.
+1. `fetchLatestVersion(fetchFn)`: `GET https://data.jsdelivr.com/v1/packages/npm/clash-of-clans-data/resolved?specifier=latest` với `{ cache: 'no-cache' }`, đọc `version`. Thiếu `version`, hoặc `version` có ký tự ngoài `0-9 A-Z a-z . + -` (ví dụ `/`, `?`, `#` làm đổi đường dẫn URL) thì báo lỗi.
 2. `fetchGameData(version, fetchFn)`: `GET https://data.jsdelivr.com/v1/packages/npm/clash-of-clans-data@<version>?structure=flat`, lấy `files[].name` có dạng `/data/home/...json` hoặc `/data/builder/...json`, bỏ `/data/home/hero-equipment/` và `/data/builder/leagues/`. Với bản 0.19.1 còn 197 file.
 3. Tải từng file từ `https://cdn.jsdelivr.net/npm/clash-of-clans-data@<version><name>`, tối đa 8 request cùng lúc. URL có số phiên bản nên để trình duyệt cache bình thường.
 4. Thất bại khi bước 2 lỗi, khi danh sách file rỗng, hoặc khi hơn 10% số file ở bước 3 lỗi. File lỗi lẻ tẻ thì bỏ qua.
-5. Trả về `extractGameData(objects)`, với `objects` theo đúng thứ tự file.
+5. Trả về `extractGameData(objects)` (với `objects` theo đúng thứ tự file) cộng thêm `complete`: là `false` khi có file lỗi lẻ tẻ.
+
+Mọi request ở các bước trên tự huỷ sau 15 giây (`AbortSignal.timeout`), để một kết nối treo không chặn mọi lần làm mới về sau.
 
 Web chỉ đọc JSON bằng `response.json()`, không chạy code của bên thứ ba.
 
@@ -270,7 +272,7 @@ Cách gọi:
 - `app.js` kiểm tra khi tải trang và sau mỗi lần import. `hasUnknownIds` là `true` khi có ID của item hoặc trợ thủ chưa có trong `names`.
 - `refreshGameData({ now, hasUnknownIds, fetchFn })` lo toàn bộ việc làm mới. Mỗi lúc chỉ chạy một lần: gọi trong lúc đang chạy thì nhận lại đúng promise đang chạy. Trước khi gọi mạng thì ghi `attemptedAt`.
 - Làm mới bắt đầu bằng `fetchLatestVersion`. Nếu phiên bản trùng `version` đang có (và `fetchedAt` khác `null`) thì không tải lại file, chỉ cập nhật `fetchedAt`. Nhờ vậy, mỗi lần kiểm tra khi không có bản mới chỉ tốn 1 request.
-- Thành công thì lưu `{ version, fetchedAt: now, attemptedAt: now, names, thWeaponMax }`, rồi vẽ lại. Thất bại thì giữ dữ liệu cũ và ghi `console.warn`.
+- Thành công thì lưu `{ version, fetchedAt: now, attemptedAt: now, names, thWeaponMax }`, rồi vẽ lại. Nếu tải thiếu file (`complete` là `false`) thì vẫn dùng dữ liệu nhưng lưu `version: null`, để lần làm mới sau (theo các điều kiện ở trên) tải lại đủ thay vì dùng mãi bản thiếu. Thất bại thì giữ dữ liệu cũ và ghi `console.warn`.
 - Đọc hoặc ghi localStorage lỗi thì coi như không có cache, không báo lỗi.
 
 ### 8.5 Đặt tên
@@ -473,9 +475,9 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
   - Dữ liệu tự tạo: Lab Assistant không có `helper_recurrent` ở mục nào thì có `helper-unassigned`.
 - `names.js`:
   - `extractGameData` với object có `modules`, có `types`, và Town Hall có `weapon.levels`.
-  - `fetchLatestVersion` với `fetch` giả: đọc đúng `version`, gọi với `cache: 'no-cache'`, báo lỗi khi thiếu `version`.
+  - `fetchLatestVersion` với `fetch` giả: đọc đúng `version`, gọi với `cache: 'no-cache'` và có `signal` huỷ khi quá lâu, báo lỗi khi thiếu `version` hoặc `version` có ký tự làm đổi đường dẫn URL.
   - `fetchGameData` với `fetch` giả: lọc đúng đường dẫn, gọi đúng URL có số phiên bản; báo thất bại khi tải danh sách file lỗi, khi danh sách rỗng hoặc khi hơn 10% file lỗi; bỏ qua lỗi lẻ tẻ.
-  - `refreshGameData`: lần đầu tải đủ; phiên bản không đổi thì chỉ gọi 1 request; có phiên bản mới thì tải lại; không cần kiểm tra thì không gọi mạng; lỗi thì giữ dữ liệu cũ; gọi chồng thì dùng chung một promise.
+  - `refreshGameData`: lần đầu tải đủ; phiên bản không đổi thì chỉ gọi 1 request; có phiên bản mới thì tải lại; tải thiếu file thì lưu `version: null` và lần sau tải lại; không cần kiểm tra thì không gọi mạng; lỗi thì giữ dữ liệu cũ; gọi chồng thì dùng chung một promise.
   - `shouldRefresh`: cả 3 điều kiện, các trường hợp đang bị giới hạn (5 phút khi chưa có dữ liệu, 1 giờ cho hai trường hợp còn lại).
   - `nameOf` với ID có và chưa có trong bảng.
   - `itemTitle`: mục thường, module Crafting Station, Town Hall với vũ khí chưa max, đã max, và khi `thWeaponMax` chưa có.
