@@ -24,6 +24,8 @@
   </header>
 
   <main>
+    <noscript><p class="empty">Cần bật JavaScript để dùng CoC Timer.</p></noscript>
+
     <section id="empty" class="empty" hidden>
       <h2>Chưa có acc nào</h2>
       <p>Trong game, vào <b>Settings → More Settings → Data Export</b> rồi bấm <b>Copy</b>. Sau đó bấm nút bên dưới và dán vào.</p>
@@ -49,7 +51,7 @@
   <dialog id="import-dialog" aria-labelledby="import-title">
     <form id="import-form">
       <h2 id="import-title">Nhập JSON</h2>
-      <textarea id="import-text" rows="8" placeholder="Dán JSON đã copy từ game vào đây" aria-label="JSON export" autocomplete="off" spellcheck="false"></textarea>
+      <textarea id="import-text" rows="8" placeholder="Dán JSON đã copy từ game vào đây" aria-label="JSON export" aria-describedby="import-error" autocomplete="off" spellcheck="false"></textarea>
       <p id="import-error" class="error" aria-live="polite"></p>
       <div class="dialog-actions">
         <button type="button" id="paste-clipboard" hidden>Dán từ clipboard</button>

@@ -17,6 +17,9 @@
 /* Thuộc tính hidden luôn ẩn phần tử, kể cả khi phần tử có display riêng. */
 [hidden] { display: none !important; }
 
+/* Không để iOS tự phóng to chữ khi xoay ngang. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -35,6 +38,7 @@ button {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 6px 12px;
+  min-height: 44px; /* vùng chạm tối thiểu trên điện thoại */
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -153,6 +157,7 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; }
   min-width: 0;
   padding: 6px 8px;
   font: inherit;
+  font-size: 16px; /* dưới 16px thì Safari iOS tự phóng to trang khi chạm vào ô nhập */
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--line);
@@ -182,12 +187,12 @@ dialog {
 }
 
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-dialog h2 { margin-top: 0; }
+dialog h2 { margin-top: 0; font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--text); }
 
 textarea {
   width: 100%;
   padding: 8px;
-  font: 13px/1.4 ui-monospace, Menlo, monospace;
+  font: 16px/1.4 ui-monospace, Menlo, monospace; /* 16px để Safari iOS không tự phóng to khi chạm vào */
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--line);
