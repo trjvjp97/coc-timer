@@ -208,7 +208,7 @@ Ca kiểm thử:
 
 ## 7. Trạng thái theo thời điểm (`js/status.js`)
 
-Mọi hàm nhận `(snapshot, now)`, với `now` tính bằng ms. Một item là "chưa xong" khi `endAt > now`.
+Các hàm dưới đây, trừ `urgency`, nhận `(snapshot, now)`, với `now` tính bằng ms. Một item là "chưa xong" khi `endAt > now`.
 
 `slotStatus(snapshot, now)` trả về:
 
@@ -234,6 +234,14 @@ Mọi hàm nhận `(snapshot, now)`, với `now` tính bằng ms. Một item là
 - `{ at: clockTowerReadyAt, kind: 'clocktower' }`.
 
 Builder's Apprentice và Lab Assistant không sinh sự kiện "lượt mới", vì khi được gán lặp lại thì chúng tự làm, không cần người dùng thao tác.
+
+`urgency(msLeft)` không nhận snapshot. Hàm cho biết một mốc sắp tới đã gần tới đâu, với `msLeft = at − now`, để giao diện tô dòng (mục 11.1):
+
+- `'soon'` khi `msLeft ≤ SOON_MS`, kể cả khi `msLeft ≤ 0`.
+- `'near'` khi `SOON_MS < msLeft ≤ NEAR_MS`.
+- `null` khi `msLeft > NEAR_MS`.
+
+`SOON_MS` (2 giờ) và `NEAR_MS` (8 giờ) là hằng số export từ `status.js`. Muốn đổi mốc thì sửa hai hằng số này.
 
 ## 8. Tên mục (`js/names.js`)
 
@@ -353,6 +361,12 @@ Mọi hàm dùng múi giờ của máy.
 - Giờ ước tính hiện kèm `~` phía trước. Item có `helperId` thì có thêm ⚡ sau tên.
 - Item không chiếm thợ làng chính thì có nhãn nhỏ: `Lab`, `Pet`, `Làng thợ xây` (mọi mục của làng thợ xây, kể cả nghiên cứu ở Star Lab), `Khác`. Trên thẻ acc, nhãn trùng tiêu đề nhóm chứa mục thì bỏ.
 - Giao diện gọi Builder Base là "Làng thợ xây" (cặp với "Làng chính"). Chỗ nào nhắc tới thợ, Lab, Star Lab hay Clock Tower thì cũng cho biết làng: bằng dòng "<tên làng>: …", tiêu đề nhóm hoặc nhãn.
+- **Tô dòng sắp xong:** dòng có đếm ngược được tô theo `urgency(at − now)` (mục 7), để thấy ngay mục nào sắp xong mà chuẩn bị.
+  - `near` (còn trên 2 giờ tới 8 giờ, mức "chuẩn bị"): vạch vàng (`--warn`) bên trái, nền vàng nhạt (độ đục khoảng 10%), số đếm ngược màu vàng.
+  - `soon` (còn ≤ 2 giờ, mức "sắp xong"): vạch đỏ (`--danger`), nền đỏ đậm hơn nền vàng (khoảng 18%), số đếm ngược màu đỏ và in đậm. Nền đậm hơn để hai mức vẫn phân biệt được khi nhiều dòng cùng được tô.
+  - Áp dụng cho mọi dòng sự kiện ở Dòng thời gian (mục nâng cấp, trợ thủ có lượt mới, Clock Tower) và các mục chưa xong trên thẻ acc. Mục có giờ ước tính (`~`) xét theo giờ ước tính.
+  - Vạch và nền tràn ra lề hai bên 8px, nên chữ trong dòng được tô vẫn thẳng hàng với dòng thường.
+  - Giao diện không có chú thích màu; README ghi ý nghĩa.
 - Không dùng `prompt()`, `confirm()` hay `alert()`.
 
 ### 11.2 Nhập JSON
@@ -383,6 +397,7 @@ Mọi hàm dùng múi giờ của máy.
   - Giờ (`formatClock`, có `~` nếu là ước tính).
   - Nội dung: `itemTitle` kèm nhãn ở mục 11.1, hoặc "Trợ thủ có lượt mới (<tên>)", hoặc "Clock Tower sẵn sàng" kèm nhãn `Làng thợ xây`.
   - Tên acc và thời gian còn lại (`formatDuration`).
+  - Dòng được tô theo mốc sắp xong (mục 11.1).
 - Không còn sự kiện nào thì hiện dòng "Không còn mục nào đang chạy. Bắt đầu nâng cấp mới trong game rồi nhập lại JSON."
 
 ### 11.4 Theo acc
@@ -399,7 +414,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Dòng chỗ trống** từ `slotStatus`, mỗi làng một dòng: "Làng chính: Thợ <free>/<total> rảnh · Lab bận|trống · Pet bận|trống" và "Làng thợ xây: Thợ <free>/<total> rảnh · Star Lab bận|trống". Phần nào là `null` thì bỏ; làng thợ xây không còn phần nào thì bỏ cả dòng. Chỗ đang trống được tô nổi bật.
 - **Danh sách mục** chia theo `base`: LÀNG CHÍNH, LÀNG THỢ XÂY, KHÁC (nhóm rỗng thì ẩn).
   - Mục đã xong đứng đầu, có dấu ✓ và chữ "đã xong".
-  - Mục chưa xong xếp theo `endAt`, mỗi dòng hiện `formatDuration` và `formatDateTime`.
+  - Mục chưa xong xếp theo `endAt`, mỗi dòng hiện `formatDuration` và `formatDateTime`, và được tô theo mốc sắp xong (mục 11.1).
 - **TRỢ THỦ** (khi `helpers` không rỗng):
   - Nếu mọi trợ thủ có cùng `readyAt` khác `null` thì ghi một lần ở tiêu đề: "lượt mới <formatDateTime>" (chỉ khi mốc đó còn ở tương lai). Ngược lại, mỗi dòng có `readyAt` ở tương lai tự ghi " · lượt mới <formatDateTime>".
   - Builder's Apprentice và Lab Assistant: "<tên> lv<level> → <itemTitle của mục được gán>" khi mục đó chưa xong. Nếu chưa được gán hoặc mục được gán đã xong thì ghi "<tên> lv<level> · chưa giao việc" (tô nổi bật).
@@ -410,7 +425,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 - Khi tải trang: đọc danh sách acc và cache tên, vẽ toàn bộ, kiểm tra làm mới bảng tên, rồi chạy `setInterval(tick, 1000)`.
 - Mỗi lần vẽ toàn bộ, app ghi lại ngày hiện tại và mốc tương lai gần nhất của mọi acc, xét các mốc sau: sự kiện trong `upcoming`, `readyAt` của mọi trợ thủ, và lúc bản export cũ quá 24 giờ.
-- `tick()` chỉ cập nhật chữ đếm ngược (các phần tử có `data-at`) và chữ "cập nhật … trước". Khi đã qua mốc đã ghi, hoặc đã sang ngày khác, thì vẽ lại toàn bộ. Nhờ vậy ô đổi tên đang nhập không bị mất focus mỗi giây.
+- `tick()` chỉ cập nhật chữ đếm ngược (các phần tử có `data-at`) cùng class mốc sắp xong của dòng chứa nó, và chữ "cập nhật … trước". Dòng qua mốc 8 giờ hay 2 giờ đổi màu ngay ở lần `tick()` đó, không cần vẽ lại. Khi đã qua mốc đã ghi, hoặc đã sang ngày khác, thì vẽ lại toàn bộ. Nhờ vậy ô đổi tên đang nhập không bị mất focus mỗi giây.
 - Khi `visibilitychange` chuyển sang `visible` thì gọi `tick()` ngay và kiểm tra làm mới bảng tên (mục 8.4).
 - Service worker được đăng ký khi tải trang nếu có `navigator.serviceWorker`. Lỗi thì ghi `console.warn`.
 - Đồng bộ acc mặc định (mục 9.1) chạy khi tải trang và khi `visibilitychange` chuyển sang `visible`.
@@ -513,6 +528,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
   - Tại `now` = 1796810582000 (Blacksmith xong): có `helper-unassigned` cho cả 93000000 lẫn 93000001, vì mục được gán của cả hai đều đã xong.
   - `upcoming` tại `exportedAt` có 12 sự kiện: 10 item, 1 `helper-turn` lúc 1796606843000 và 1 `clocktower`. Thứ tự đúng theo `at`.
   - Dữ liệu tự tạo: Lab Assistant không có `helper_recurrent` ở mục nào thì có `helper-unassigned`.
+  - `urgency`: `NEAR_MS + 1` → `null`; đúng `NEAR_MS` → `'near'`; `SOON_MS + 1` → `'near'`; đúng `SOON_MS` → `'soon'`; 0 và số âm → `'soon'`.
 - `names.js`:
   - `extractGameData` với object có `modules`, có `types`, và Town Hall có `weapon.levels`.
   - `fetchLatestVersion` với `fetch` giả: đọc đúng `version`, gọi với `cache: 'no-cache'` và có `signal` huỷ khi quá lâu, báo lỗi khi thiếu `version` hoặc `version` có ký tự làm đổi đường dẫn URL.
@@ -542,6 +558,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
 - Chuyển qua lại hai chế độ xem. Tải lại trang thì vẫn giữ chế độ xem và dữ liệu.
 - Đổi tên và xoá acc hoạt động. Dán lại bản cũ hơn thì báo lỗi `older`.
 - Xem được ở khổ điện thoại (khoảng 390px) và màn rộng.
+- Dòng còn ≤ 8 giờ có vạch và nền vàng, dòng còn ≤ 2 giờ có vạch và nền đỏ, ở cả hai chế độ xem. Tua đồng hồ của trang qua mốc thì dòng đổi màu mà không cần tải lại. Chữ trong dòng được tô thẳng hàng với dòng thường.
 - Service worker đăng ký thành công. Ngắt mạng rồi tải lại thì vẫn xem được.
 
 ## 16. Deploy (README)
