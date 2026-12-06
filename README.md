@@ -7,7 +7,7 @@ Web theo dõi thời gian nâng cấp Clash of Clans cho nhiều acc. Web cho bi
 - **Acc mặc định:** `accounts.json` ghi tên và link jstash của từng acc. Mỗi lần mở web (và mỗi lần mở lại app từ nền, tối đa mỗi phút một lần), web tải bản mới nhất từ các link này, rồi lưu lại một bản để xem được khi offline.
 - **Nhập JSON:** dán JSON export của acc bất kỳ. Nhập lại cùng acc thì thay bằng bản mới hơn.
 - **Dòng thời gian:** mục của mọi acc xếp theo giờ xong. Khối "Cần làm ngay" gom mục đã xong, thợ rảnh, Lab/Pet House/Star Lab trống, trợ thủ chưa giao việc hoặc có lượt mới, và Clock Tower sẵn sàng.
-- **Theo acc:** mỗi acc một thẻ gồm chỗ trống, các mục đang chạy, trợ thủ và Clock Tower. Đổi tên và xoá acc ngay trên thẻ. Acc mặc định bị xoá sẽ được tải lại ở lần mở sau, nên nút Xoá cũng là cách làm mới khi dữ liệu lưu bị lỗi.
+- **Theo acc:** mỗi acc một thẻ gồm chỗ trống, các mục đang chạy, trợ thủ và Clock Tower. Đổi tên và xoá acc ngay trên thẻ. Acc mặc định bị xoá sẽ được tải lại ở lần đồng bộ kế tiếp (khi mở hoặc mở lại app, cách lần trước ít nhất 1 phút), nên nút Xoá cũng là cách làm mới khi dữ liệu lưu bị lỗi.
 - Mục được gán Builder's Apprentice hoặc Lab Assistant lặp lại (⚡) được ước tính giờ xong (dấu `~`).
 - Tên mục lấy từ bộ dữ liệu [clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data) (MIT) và tự cập nhật, không cần sửa code.
 - Cài như app (PWA), xem được khi không có mạng.
@@ -27,7 +27,7 @@ Thêm, bớt hay đổi link acc mặc định thì sửa `accounts.json` rồi 
 ]
 ```
 
-Link phải nằm trên `https://j.jstash.app`, vì CSP trong `index.html` chỉ cho web gọi tới host này. Muốn dùng host khác thì thêm host đó vào `connect-src` của CSP.
+Link nên nằm trên `https://j.jstash.app`, vì CSP trong `index.html` chỉ cho web gọi tới host này. Muốn dùng host khác thì thêm host đó vào `connect-src` của CSP.
 
 ## Chạy trên máy
 
@@ -76,7 +76,7 @@ Miễn phí với repo **public**. Mỗi lần push code, trang tự cập nhậ
 
 Cập nhật web: sửa code → `git commit` → `git push`, rồi chờ 1–2 phút.
 
-Nếu ai đó dùng lại repo này cho acc của họ, hãy sửa `accounts.json` (hoặc để `[]`), nếu không web sẽ tải hai acc mặc định ở trên.
+Nếu ai đó dùng lại repo này cho acc của họ, hãy sửa `accounts.json` (hoặc để `[]`), nếu không web sẽ tải hai acc mặc định của chủ repo.
 
 ## Cài lên điện thoại
 
@@ -94,9 +94,9 @@ Mở link web (HTTPS) trên điện thoại, khi đang có mạng, để web t�
 - Town Hall đang nâng cấp khi vũ khí chưa max sẽ ghi "nâng TH hoặc vũ khí", vì JSON không phân biệt hai trường hợp này.
 - Gear Up hiện như nâng cấp thường và được tính vào thợ làng chính.
 - Web dựa vào giờ trên máy: giờ máy sai thì đếm ngược sai. Bản export có thời gian sau giờ máy quá 24 giờ bị từ chối.
-- Acc có dữ liệu lưu bị hỏng sẽ bị bỏ qua khi đọc; nhập lại JSON (hoặc mở lại web với acc mặc định) là có lại.
+- Acc có dữ liệu lưu bị hỏng sẽ bị bỏ qua khi đọc; nhập lại JSON là có lại. Với acc mặc định thì xoá acc rồi mở lại web.
 - Đồ mới ra trong game có thể hiện dạng `#ID` cho tới khi bộ dữ liệu phát hành bản npm mới.
-- Repo public nên ai xem repo cũng thấy link jstash và dữ liệu hai acc mặc định.
+- Repo public nên ai xem repo cũng thấy link jstash và dữ liệu hai acc mặc định. Nếu jstash cho sửa nội dung chỉ cần biết link, thì người khác cũng sửa được dữ liệu đó (xem mục 9.1 và 14 của file thiết kế).
 - Các giới hạn còn lại (luật đếm thợ B.O.B và thợ Builder Base, thợ Goblin trong sự kiện…) xem mục 14 của file thiết kế.
 - Khi thêm hoặc bớt file của app, sửa danh sách `ASSETS` trong `sw.js` và tăng version trong hằng `CACHE` (`coc-timer-v1` → `coc-timer-v2`) để bản offline nhận đủ file mới. `npm test` sẽ báo nếu `ASSETS` có file không tồn tại hoặc thiếu file JS.
 
