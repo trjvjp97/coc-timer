@@ -406,9 +406,9 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - `sw.js` giống `app-the-duc`:
   - Cache `coc-timer-v1`. `install` cache các file của app (`./`, CSS, JS, manifest, icon, không có `./index.html`) rồi `skipWaiting()`.
   - `activate` xoá các cache có prefix `coc-timer-` khác bản hiện tại, rồi `clients.claim()`.
-  - `fetch`: chỉ xử lý request GET cùng origin, theo kiểu network-first với `cache: 'no-cache'`. Lỗi mạng thì trả bản trong cache (`ignoreSearch: true`); request điều hướng không có trong cache thì trả `./`.
+  - `fetch`: chỉ xử lý request GET cùng origin, theo kiểu network-first với `cache: 'no-cache'`. Tải được thì trả response ngay và ghi vào cache ở nền (`event.waitUntil`); lỗi ghi cache (hết chỗ, chế độ riêng tư) bị bỏ qua, không làm hỏng response. Lỗi mạng thì trả bản trong cache (`ignoreSearch: true`, `ignoreVary: true`); request điều hướng không có trong cache thì trả `./`.
   - Request tới jsDelivr là khác origin nên không đi qua cache của service worker; bảng tên đã được cache trong localStorage (mục 8.4).
-  - Khi thêm hoặc bớt file của app: sửa danh sách `ASSETS` và tăng version cache.
+  - Khi thêm hoặc bớt file của app: sửa danh sách `ASSETS` và tăng version cache. Test `tests/sw-assets.test.js` báo lỗi khi `ASSETS` có file không tồn tại (sẽ làm bước install thất bại) hoặc thiếu một file `js/*.js`.
 
 ## 13. Xử lý lỗi
 
@@ -435,7 +435,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 ## 15. Kiểm thử
 
-**Unit test:** chạy `npm test` (tức `node --test`), không cần cài thêm gì. Test liên quan tới giờ đặt `process.env.TZ = 'Asia/Ho_Chi_Minh'` ở đầu file.
+**Unit test:** chạy `npm test` (tức `node --test`), không cần cài thêm gì. Test liên quan tới giờ đặt `process.env.TZ = 'Asia/Ho_Chi_Minh'` ở đầu file. Ngoài các module dưới đây còn có `tests/sw-assets.test.js` kiểm tra danh sách `ASSETS` của `sw.js` (mục 12).
 
 Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đã thay bằng `#TEST0001`. `timestamp = 1796556491` tương ứng 18:28:11 Chủ Nhật 06/12/2026 (UTC+7).
 
