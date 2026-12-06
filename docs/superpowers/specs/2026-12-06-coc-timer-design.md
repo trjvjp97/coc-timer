@@ -161,7 +161,7 @@ Phần tử `buildings` có `types` là mảng: với mỗi `types[t].modules[m]
 
 - `helpers`: với mỗi phần tử có `data` là số, tạo `{ id, level, readyAt, assignedKey }`:
   - `level`: `lvl` nếu là số nguyên không âm, ngược lại là 0.
-  - `readyAt`: `(timestamp + helper_cooldown) * 1000` nếu `helper_cooldown` lớn hơn 0 và không quá 1 năm, ngược lại là `null` (có lượt ngay). Giá trị lớn hơn 1 năm là dữ liệu hỏng, sẽ hiển thị thành "NaN".
+  - `readyAt`: `(timestamp + helper_cooldown) * 1000` nếu `helper_cooldown` lớn hơn 0 và không quá 1 năm, ngược lại là `null` (có lượt ngay). Giá trị lớn hơn 1 năm là dữ liệu hỏng nên bị bỏ qua (nếu dùng thì giờ hiển thị thành "NaN").
   - `assignedKey`: `key` của item đầu tiên có `helperId` bằng `id` của trợ thủ này, không có thì là `null`.
 - `clockTowerReadyAt`: `(timestamp + boosts.clocktower_cooldown) * 1000` nếu key này là số từ 0 tới 1 năm, ngược lại là `null`.
 - Ước tính: với item có `helperId`, tìm trợ thủ cùng ID trong `helpers`. Nếu có, `level > 0`, và thời gian còn lại `remaining = rawEndAt / 1000 − timestamp` nằm trong khoảng (0, 1 năm], thì đặt `endAt = (timestamp + helperFinishSeconds({ remaining, workRate: level, cooldown: helper_cooldown ?? 0 })) * 1000` và `estimated = true`. Với dữ liệu hợp lệ, `remaining` đúng bằng `timer`; điều kiện này chặn vòng lặp ước tính khỏi giá trị khổng lồ do sai số làm tròn. Các trường hợp còn lại giữ `endAt = rawEndAt`.
