@@ -1,0 +1,485 @@
+// Điểm vào của app: nối giao diện với các module logic.
+import { readExport, buildSnapshot, BUILDER_APPRENTICE, LAB_ASSISTANT } from './parse.js';
+import { slotStatus, assignedItem, attention, upcoming } from './status.js';
+import { loadNamesCache, refreshGameData, nameOf, itemTitle } from './names.js';
+import {
+  loadAccounts, importExport, renameAccount, deleteAccount, loadView, saveView,
+} from './accounts.js';
+import {
+  formatDuration, formatClock, formatDateTime, dayKey, dayLabel, formatAge,
+} from './format.js';
+
+const TICK_MS = 1000;
+const STALE_MS = 24 * 3600 * 1000; // bản export cũ hơn mức này thì tô vàng chữ "cập nhật"
+const DELETE_CONFIRM_MS = 3000;
+const MAX_NAME_LENGTH = 24;
+const SLOT_TAGS = { lab: 'Lab', pet: 'Pet', bbBuilder: 'BB', starLab: 'Star Lab' };
+const BASES = [['home', 'Làng chính'], ['builder', 'Builder Base'], ['other', 'Khác']];
+const IDLE_TEXT = { lab: 'Lab trống', pet: 'Pet House trống', starLab: 'Star Lab trống' };
+const IMPORT_ERRORS = {
+  json: 'Không đọc được JSON. Hãy dán đúng nội dung đã copy từ game.',
+  format: 'Đây không phải dữ liệu export của Clash of Clans (thiếu tag hoặc timestamp).',
+  'storage-error': 'Không lưu được: trình duyệt chặn hoặc hết chỗ lưu.',
+};
+
+const $ = (id) => document.getElementById(id);
+
+let accounts = loadAccounts(); // [{ tag, name, export }]
+let snapshots = new Map(); // tag → snapshot
+let gameData = loadNamesCache(); // { fetchedAt, attemptedAt, names, thWeaponMax } hoặc null
+let namesLoading = false;
+let view = loadView();
+let nextChangeAt = Infinity; // mốc gần nhất làm đổi nội dung: tới mốc này thì vẽ lại toàn bộ
+let renderedDay = '';
+let menuTag = null; // acc đang mở menu ⋯
+let editing = null; // { tag, value } khi đang đổi tên
+let deleteArmed = null; // { tag, timer } sau lần bấm Xoá đầu tiên
+
+// ---------- Tiện ích DOM (chỉ dùng textContent, không dùng innerHTML) ----------
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(text, onClick, className) {
+  const node = el('button', className, text);
+  node.type = 'button';
+  node.addEventListener('click', onClick);
+  return node;
+}
+
+// Chữ đếm ngược; tick() cập nhật mỗi giây dựa vào data-at.
+function countdown(at, now) {
+  const node = el('span', 'left', formatDuration(at - now));
+  node.dataset.at = String(at);
+  return node;
+}
+
+function slotTag(item) {
+  if (item.slot === null) return 'Khác';
+  return SLOT_TAGS[item.slot] ?? null;
+}
+
+function itemName(item) {
+  const node = el('span', 'name', itemTitle(gameData, item) + (item.helperId !== null ? ' ⚡' : ''));
+  const tag = slotTag(item);
+  if (tag) node.append(el('span', 'tag', tag));
+  return node;
+}
+
+const helperNames = (ids) => ids.map((id) => nameOf(gameData, id)).join(', ');
+
+function attentionText(entry) {
+  switch (entry.kind) {
+    case 'done': return `${itemTitle(gameData, entry.item)} đã xong`;
+    case 'free': return entry.slot === 'builder' ? `${entry.count} thợ rảnh` : `${entry.count} thợ BB rảnh`;
+    case 'idle': return IDLE_TEXT[entry.slot];
+    case 'helper-unassigned': return `${nameOf(gameData, entry.helperId)} chưa giao việc`;
+    case 'helper-turn': return `${helperNames(entry.helperIds)} có lượt mới`;
+    case 'clocktower': return 'Clock Tower sẵn sàng';
+    default: return '';
+  }
+}
+
+// ---------- Vẽ ----------
+
+function rebuildSnapshots() {
+  snapshots = new Map(accounts.map((account) => [account.tag, buildSnapshot(account.export)]));
+}
+
+function render() {
+  const now = Date.now();
+  renderedDay = dayKey(now);
+  const hasAccounts = accounts.length > 0;
+  $('empty').hidden = hasAccounts;
+  $('timeline-view').hidden = !hasAccounts || view !== 'timeline';
+  $('accounts-view').hidden = !hasAccounts || view !== 'accounts';
+  for (const node of document.querySelectorAll('[data-view]')) {
+    node.setAttribute('aria-pressed', String(node.dataset.view === view));
+  }
+  if (hasAccounts && view === 'timeline') renderTimeline(now);
+  if (hasAccounts && view === 'accounts') renderAccounts(now);
+  renderNamesStatus(now);
+  nextChangeAt = findNextChange(now);
+}
+
+// Mốc gần nhất (sau now) làm đổi nội dung ngoài chữ đếm ngược, xét mọi acc.
+function findNextChange(now) {
+  let next = Infinity;
+  for (const snapshot of snapshots.values()) {
+    const candidates = [
+      ...upcoming(snapshot, now).map((event) => event.at),
+      ...snapshot.helpers.map((helper) => helper.readyAt),
+      snapshot.exportedAt + STALE_MS,
+    ];
+    for (const at of candidates) {
+      if (at !== null && at > now && at < next) next = at;
+    }
+  }
+  return next;
+}
+
+function renderTimeline(now) {
+  const list = $('attention-list');
+  list.replaceChildren();
+  for (const account of accounts) {
+    const entries = attention(snapshots.get(account.tag), now);
+    if (entries.length === 0) continue;
+    const row = el('li');
+    row.append(el('span', 'acc', account.name), entries.map(attentionText).join(' · '));
+    list.append(row);
+  }
+  $('attention').hidden = list.childElementCount === 0;
+
+  const events = accounts
+    .flatMap((account) => upcoming(snapshots.get(account.tag), now).map((event) => ({ ...event, account })))
+    .sort((a, b) => a.at - b.at);
+  const timeline = $('timeline');
+  timeline.replaceChildren();
+  if (events.length === 0) {
+    timeline.append(el('p', 'muted', 'Không còn mục nào đang chạy. Bắt đầu nâng cấp mới trong game rồi nhập lại JSON.'));
+    return;
+  }
+  let day = null;
+  let rows = null;
+  for (const event of events) {
+    if (dayKey(event.at) !== day) {
+      day = dayKey(event.at);
+      rows = el('ul', 'rows');
+      timeline.append(el('h2', null, dayLabel(event.at, now)), rows);
+    }
+    rows.append(timelineRow(event, now));
+  }
+}
+
+function timelineRow(event, now) {
+  const row = el('li', 'row');
+  const estimated = event.kind === 'item' && event.item.estimated;
+  const what = el('span', 'what');
+  if (event.kind === 'item') what.append(itemName(event.item));
+  else if (event.kind === 'helper-turn') what.append(el('span', 'name', `Trợ thủ có lượt mới (${helperNames(event.helperIds)})`));
+  else what.append(el('span', 'name', 'Clock Tower sẵn sàng'));
+  what.append(el('span', 'acc', event.account.name));
+  row.append(el('span', 'time', (estimated ? '~' : '') + formatClock(event.at)), what, countdown(event.at, now));
+  return row;
+}
+
+function renderAccounts(now) {
+  $('accounts-view').replaceChildren(
+    ...accounts.map((account) => accountCard(account, snapshots.get(account.tag), now)),
+  );
+}
+
+function accountCard(account, snapshot, now) {
+  const card = el('article', 'card');
+  card.append(cardHead(account, snapshot, now), slotsLine(snapshot, now));
+  for (const [base, title] of BASES) {
+    // Xếp theo giờ xong nên mục đã xong tự đứng đầu.
+    const items = snapshot.items.filter((item) => item.base === base).sort((a, b) => a.endAt - b.endAt);
+    if (items.length === 0) continue;
+    const rows = el('ul', 'rows');
+    for (const item of items) rows.append(cardRow(item, now));
+    card.append(el('h3', null, title), rows);
+  }
+  const helpers = helperBlock(snapshot, now);
+  if (helpers) card.append(helpers);
+  if (snapshot.clockTowerReadyAt !== null) {
+    const ready = snapshot.clockTowerReadyAt <= now;
+    card.append(el('p', ready ? 'line hl' : 'line', ready
+      ? 'Clock Tower sẵn sàng'
+      : `Clock Tower sẵn sàng lúc ${formatDateTime(snapshot.clockTowerReadyAt, now)}`));
+  }
+  return card;
+}
+
+function cardRow(item, now) {
+  const row = el('li', 'row');
+  const name = itemName(item);
+  if (item.endAt <= now) {
+    name.prepend(el('span', 'done', '✓ '));
+    row.append(name, el('span', 'left done', 'đã xong'), el('span', 'when'));
+  } else {
+    const when = (item.estimated ? '~' : '') + formatDateTime(item.endAt, now);
+    row.append(name, countdown(item.endAt, now), el('span', 'when', when));
+  }
+  return row;
+}
+
+function cardHead(account, snapshot, now) {
+  const head = el('div', 'card-head');
+  if (editing?.tag === account.tag) {
+    head.append(renameForm(account));
+    return head;
+  }
+  const title = el('div', 'card-title');
+  title.append(el('strong', null, account.name));
+  if (account.name !== account.tag) title.append(el('span', 'muted', ` ${account.tag}`));
+  const levels = [
+    snapshot.townHall !== null ? `TH${snapshot.townHall}` : null,
+    snapshot.builderHall !== null ? `BH${snapshot.builderHall}` : null,
+  ].filter(Boolean);
+  const meta = el('span', 'meta', levels.length > 0 ? `${levels.join(' · ')} · ` : '');
+  const age = el('span', now - snapshot.exportedAt > STALE_MS ? 'stale' : null, `cập nhật ${formatAge(now - snapshot.exportedAt)}`);
+  age.dataset.since = String(snapshot.exportedAt);
+  meta.append(age);
+  title.append(meta);
+  head.append(title, cardMenu(account));
+  return head;
+}
+
+function cardMenu(account) {
+  const menu = el('div', 'menu');
+  if (menuTag !== account.tag) {
+    const toggle = button('⋯', () => {
+      menuTag = account.tag;
+      render();
+    });
+    toggle.setAttribute('aria-label', `Tuỳ chọn cho ${account.name}`);
+    menu.append(toggle);
+    return menu;
+  }
+  const armed = deleteArmed?.tag === account.tag;
+  menu.append(
+    button('Đổi tên', () => {
+      menuTag = null;
+      editing = { tag: account.tag, value: account.name };
+      render();
+    }),
+    button(armed ? 'Bấm lần nữa để xoá' : 'Xoá', () => onDelete(account.tag), armed ? 'danger' : null),
+    button('Đóng', () => {
+      menuTag = null;
+      disarmDelete();
+      render();
+    }),
+  );
+  return menu;
+}
+
+function disarmDelete() {
+  if (deleteArmed) clearTimeout(deleteArmed.timer);
+  deleteArmed = null;
+}
+
+// Xoá cần bấm 2 lần trong 3 giây, để tránh lỡ tay.
+function onDelete(tag) {
+  if (deleteArmed?.tag === tag) {
+    disarmDelete();
+    menuTag = null;
+    accounts = deleteAccount(tag);
+    rebuildSnapshots();
+    render();
+    return;
+  }
+  disarmDelete();
+  deleteArmed = {
+    tag,
+    timer: setTimeout(() => {
+      deleteArmed = null;
+      render();
+    }, DELETE_CONFIRM_MS),
+  };
+  render();
+}
+
+function renameForm(account) {
+  const form = el('form', 'rename');
+  const input = el('input');
+  input.type = 'text';
+  input.maxLength = MAX_NAME_LENGTH;
+  input.value = editing.value;
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', `Tên mới cho ${account.tag}`);
+  input.addEventListener('input', () => {
+    editing.value = input.value; // giữ chữ đang gõ nếu thẻ bị vẽ lại
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    editing = null;
+    render();
+  });
+  const save = el('button', 'primary', 'Lưu');
+  save.type = 'submit';
+  form.append(input, save, button('Huỷ', () => {
+    editing = null;
+    render();
+  }));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    accounts = renameAccount(account.tag, input.value);
+    editing = null;
+    render();
+  });
+  requestAnimationFrame(() => input.focus());
+  return form;
+}
+
+function slotsLine(snapshot, now) {
+  const slots = slotStatus(snapshot, now);
+  const busyPart = (label, slot) => [`${label} ${slot.busy ? 'bận' : 'trống'}`, !slot.busy];
+  const parts = [[`Thợ ${slots.builders.free}/${slots.builders.total} rảnh`, slots.builders.free > 0]];
+  parts.push(busyPart('Lab', slots.lab));
+  if (slots.pet) parts.push(busyPart('Pet', slots.pet));
+  if (slots.bbBuilders) parts.push([`BB ${slots.bbBuilders.free}/${slots.bbBuilders.total} rảnh`, slots.bbBuilders.free > 0]);
+  if (slots.starLab) parts.push(busyPart('Star Lab', slots.starLab));
+  const line = el('p', 'slots');
+  parts.forEach(([text, free], index) => {
+    if (index > 0) line.append(' · ');
+    line.append(el('span', free ? 'free' : null, text));
+  });
+  return line;
+}
+
+function helperBlock(snapshot, now) {
+  const { helpers } = snapshot;
+  if (helpers.length === 0) return null;
+  const firstReady = helpers[0].readyAt;
+  const shared = firstReady !== null && helpers.every((helper) => helper.readyAt === firstReady) ? firstReady : null;
+  const block = el('div', 'helpers');
+  block.append(el('h3', null, shared !== null && shared > now
+    ? `Trợ thủ · lượt mới ${formatDateTime(shared, now)}`
+    : 'Trợ thủ'));
+  const rows = el('ul', 'rows');
+  for (const helper of helpers) {
+    const row = el('li', null, `${nameOf(gameData, helper.id)} lv${helper.level}`);
+    if (helper.id === BUILDER_APPRENTICE || helper.id === LAB_ASSISTANT) {
+      const item = assignedItem(snapshot, helper, now);
+      if (item) row.append(` → ${itemTitle(gameData, item)}`);
+      else row.append(' · ', el('span', 'hl', 'chưa giao việc'));
+    } else if (helper.readyAt === null || helper.readyAt <= now) {
+      row.append(' · ', el('span', 'hl', 'có lượt mới'));
+    }
+    if (shared === null && helper.readyAt !== null && helper.readyAt > now) {
+      row.append(` · lượt mới ${formatDateTime(helper.readyAt, now)}`);
+    }
+    rows.append(row);
+  }
+  block.append(rows);
+  return block;
+}
+
+function renderNamesStatus(now) {
+  let text = 'Chưa tải được tên mục, sẽ thử lại.';
+  if (gameData?.fetchedAt) text = `Tên mục: clash-of-clans-data (MIT), cập nhật ${formatDateTime(gameData.fetchedAt, now)}.`;
+  else if (namesLoading) text = 'Đang tải tên mục…';
+  $('names-status').textContent = text;
+}
+
+// ---------- Đồng hồ ----------
+
+function tick() {
+  const now = Date.now();
+  if (now >= nextChangeAt || dayKey(now) !== renderedDay) {
+    render();
+    return;
+  }
+  for (const node of document.querySelectorAll('[data-at]')) {
+    node.textContent = formatDuration(Number(node.dataset.at) - now);
+  }
+  for (const node of document.querySelectorAll('[data-since]')) {
+    node.textContent = `cập nhật ${formatAge(now - Number(node.dataset.since))}`;
+  }
+}
+
+// ---------- Bảng tên ----------
+
+function hasUnknownIds() {
+  const names = gameData?.names ?? {};
+  const known = (id) => Object.hasOwn(names, id);
+  for (const snapshot of snapshots.values()) {
+    if (snapshot.items.some((item) => !known(item.id) || (item.parentId !== null && !known(item.parentId)))) return true;
+    if (snapshot.helpers.some((helper) => !known(helper.id))) return true;
+  }
+  return false;
+}
+
+async function refreshNames() {
+  namesLoading = true;
+  renderNamesStatus(Date.now());
+  const fresh = await refreshGameData({ now: Date.now(), hasUnknownIds: hasUnknownIds() });
+  namesLoading = false;
+  if (fresh) {
+    gameData = fresh;
+    render();
+  } else {
+    renderNamesStatus(Date.now());
+  }
+}
+
+// ---------- Nhập JSON ----------
+
+const dialog = $('import-dialog');
+const importText = $('import-text');
+const importError = $('import-error');
+
+function openImport() {
+  importText.value = '';
+  importError.textContent = '';
+  dialog.showModal();
+  importText.focus();
+}
+
+$('open-import').addEventListener('click', openImport);
+$('empty-import').addEventListener('click', openImport);
+$('cancel-import').addEventListener('click', () => dialog.close());
+
+if (navigator.clipboard?.readText) {
+  const pasteButton = $('paste-clipboard');
+  pasteButton.hidden = false;
+  pasteButton.addEventListener('click', async () => {
+    try {
+      importText.value = await navigator.clipboard.readText();
+      importError.textContent = '';
+    } catch {
+      importError.textContent = 'Không đọc được clipboard, hãy dán thủ công.';
+    }
+  });
+}
+
+$('import-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const parsed = readExport(importText.value);
+  if (!parsed.ok) {
+    importError.textContent = IMPORT_ERRORS[parsed.error];
+    return;
+  }
+  const result = importExport(parsed.value);
+  if (result.status === 'older') {
+    const stored = result.accounts.find((account) => account.tag === parsed.value.tag);
+    const storedAt = formatDateTime(stored.export.timestamp * 1000, Date.now());
+    importError.textContent = `Bản này cũ hơn bản đang lưu của ${stored.name} (bản đang lưu export lúc ${storedAt}). Giữ nguyên bản đang lưu.`;
+    return;
+  }
+  if (result.status === 'storage-error') {
+    importError.textContent = IMPORT_ERRORS['storage-error'];
+    return;
+  }
+  accounts = result.accounts;
+  rebuildSnapshots();
+  dialog.close();
+  render();
+  refreshNames();
+});
+
+// ---------- Chế độ xem ----------
+
+for (const node of document.querySelectorAll('[data-view]')) {
+  node.addEventListener('click', () => {
+    view = node.dataset.view;
+    saveView(view);
+    render();
+  });
+}
+
+// ---------- Khởi động ----------
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') tick();
+});
+
+rebuildSnapshots();
+render();
+setInterval(tick, TICK_MS);
+refreshNames();
