@@ -35,7 +35,7 @@ js/estimate.js            ước tính giờ xong khi có trợ thủ
 js/status.js              snapshot + thời điểm hiện tại → chỗ trống, việc cần làm, sự kiện sắp tới
 js/names.js               tải, rút gọn và cache bảng ID → tên; đặt tên cho mục
 js/accounts.js            danh sách acc trong localStorage: thêm, thay, đổi tên, xoá
-js/remote.js              đọc accounts.json và tải bản export mới nhất từ các link trong đó
+js/remote.js              đọc accounts.json, tải bản export mới nhất từ các link trong đó, chọn acc cần lưu hoặc xoá
 js/format.js              định dạng thời lượng, giờ, nhãn ngày, "cập nhật … trước"
 js/app.js                 điểm vào: nối DOM, nhập JSON, vẽ 2 chế độ xem, đồng hồ mỗi giây, đăng ký service worker
 sw.js                     service worker (đặt ở gốc để scope bao trùm cả app)
@@ -317,7 +317,12 @@ Người dùng lưu JSON export của mình lên jstash (link public, sửa đư
 
 - `parseRemoteConfig(value)`: giữ phần tử có `name` là chuỗi khác rỗng và `url` là link `https:` hợp lệ; không phải mảng thì trả về `[]`.
 - `fetchRemoteAccounts(fetchFn)`: tải `./accounts.json`, rồi tải từng link song song. Mọi request dùng `cache: 'no-cache'` (luôn hỏi lại server, jstash trả `ETag` nên không đổi thì rất nhẹ) và tự huỷ sau 15 giây. Nội dung được kiểm tra bằng `readExport`. Kết quả theo đúng thứ tự trong file: `{ name, url, value }` khi hợp lệ, hoặc `{ name, url, error }` với `error` là `'network'`, `'json'`, `'format'` hoặc `'future'`. Không đọc được `accounts.json` thì trả về `[]`.
-- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Khi đang tải mà chưa có acc nào (lần đầu mở trên máy mới), app ẩn khung "Chưa có acc nào" và ghi "Đang tải acc mặc định…" ở chân trang. Với mỗi kết quả hợp lệ: bỏ qua nếu acc trong danh sách đang hiện (không phải danh sách trong storage) có cùng `url` và cùng `timestamp`; ngược lại gọi `importExport(value, { name, url })`. So với danh sách đang hiện để khi tab khác đã ghi bản mới vào storage, tab này vẫn đọc lại và vẽ lại. Vì vậy bản mới hơn thay bản cũ, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
+- `planSync(accounts, results)`: hàm thuần, so kết quả tải với danh sách acc đang hiện. Mỗi link gắn với tối đa một acc. Trả về `{ remove, save, failed }`:
+  - `failed`: link lỗi kèm lỗi của nó. Nhiều link trả về cùng một tag thì không link nào trong số đó được dùng, mỗi link báo lỗi `'duplicate'`.
+  - `remove`: tag của acc đang gắn với một link hợp lệ mà không link hợp lệ nào còn trả về tag đó, tức link đã đổi sang acc khác. Nhờ vậy sửa nội dung link nhiều lần không cộng dồn acc. Acc nhập tay và acc của link lỗi được giữ. Hai link đổi acc cho nhau thì không acc nào bị xoá, mỗi acc chỉ đổi sang link mới.
+  - `save`: các bản hợp lệ `{ value, name, url }`, trừ bản trùng tag, `url` và `timestamp` với acc đang hiện.
+- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Khi đang tải mà chưa có acc nào (lần đầu mở trên máy mới), app ẩn khung "Chưa có acc nào" và ghi "Đang tải acc mặc định…" ở chân trang. Có kết quả thì gọi `deleteAccount` cho từng tag trong `remove`, rồi `importExport(value, { name, url })` cho từng mục trong `save`; mục nào gặp `storage-error` thì được thêm vào danh sách lỗi. So với danh sách đang hiện (không phải danh sách trong storage) để khi tab khác đã ghi bản mới vào storage, tab này vẫn đọc lại và vẽ lại. Vì vậy bản mới hơn thay bản cũ và được gắn link, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
+- `name` trong `accounts.json` chỉ dùng khi acc được thêm; acc đã lưu giữ tên đang có. Bỏ một acc khỏi `accounts.json` thì máy đã có acc đó vẫn giữ nó, không còn được cập nhật, cho tới khi bấm Xoá.
 - Có thay đổi thì đọc lại danh sách acc, dựng lại snapshot, vẽ lại và kiểm tra làm mới bảng tên.
 - Acc mặc định được lưu như acc thường nên xem được khi offline. `accounts.json` nằm trong `ASSETS` của service worker.
 
@@ -410,7 +415,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 
 ### 11.6 Chân trang
 
-- Trạng thái đồng bộ acc mặc định: "Đã kiểm tra dữ liệu mới của acc mặc định lúc HH:MM.", hoặc "Không tải được <tên các acc> từ link trong accounts.json, đang dùng bản đã lưu." Đang tải lần đầu khi chưa có acc nào thì ghi "Đang tải acc mặc định…". Chưa đồng bộ xong lần nào, hoặc không đọc được `accounts.json`, thì để trống.
+- Trạng thái đồng bộ acc mặc định: "Đã kiểm tra dữ liệu mới của acc mặc định lúc HH:MM.", hoặc khi có lỗi "Chưa cập nhật được acc mặc định: <tên acc> (<lý do>), …". Lý do theo lỗi: `network` → "không tải được"; `json`, `format` → "nội dung link không phải dữ liệu export"; `future` → "thời gian export ở tương lai"; `duplicate` → "trùng acc với link khác"; `storage-error` → "không lưu được vào trình duyệt". Đang tải lần đầu khi chưa có acc nào thì ghi "Đang tải acc mặc định…". Chưa đồng bộ xong lần nào, hoặc không đọc được `accounts.json`, thì để trống.
 - Nguồn tên mục: "Tên mục: clash-of-clans-data (MIT)", kèm thời điểm `fetchedAt`. Chưa có dữ liệu thì ghi "Đang tải tên mục…" trong lúc đang tải, và "Chưa tải được tên mục, sẽ thử lại." khi tải lỗi.
 - Dòng miễn trừ của Supercell, giữ nguyên tiếng Anh: "This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: www.supercell.com/fan-content-policy."
 
@@ -440,7 +445,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - JSON sai: báo lỗi trong hộp thoại (mục 11.2), không lưu gì.
 - localStorage hỏng hoặc bị chặn:
   - Danh sách acc và bảng tên được coi là rỗng.
-  - Lỗi ghi khi import thì báo `storage-error`. Lỗi ghi ở các thao tác khác thì bỏ qua.
+  - Lỗi ghi khi nhập JSON thì báo `storage-error` trong hộp thoại; khi đồng bộ acc mặc định thì báo ở chân trang (mục 11.6). Lỗi ghi ở các thao tác khác thì bỏ qua.
 - Không tải được bảng tên: dùng cache cũ. Chưa có cache thì tên hiện `#<ID>`, thời gian vẫn tính đúng.
 - Phần tử lạ trong JSON (thiếu `data`, `timer` không phải số hoặc quá 1 năm, …): bỏ qua phần tử đó.
 - Không có Clipboard API hoặc service worker: chỉ thiếu đúng tính năng đó.
@@ -456,7 +461,8 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Dữ liệu theo máy:** mỗi trình duyệt trên mỗi máy lưu riêng. Trên iPhone, Safari và app đã thêm vào màn hình chính cũng lưu riêng. Xoá dữ liệu trình duyệt thì mất.
 - **Dữ liệu acc hỏng:** acc có bản export không còn hợp lệ (dữ liệu hỏng, hoặc sau này siết điều kiện của `isExport`) bị bỏ qua khi đọc, và mất hẳn ở lần ghi kế tiếp (nhập, đổi tên, xoá). App không giữ bản sao lưu; nhập lại JSON từ game là khôi phục được.
 - **Đồng hồ máy:** đếm ngược dựa trên giờ của thiết bị. Giờ máy sai thì kết quả sai theo.
-- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Nếu jstash cho người khác sửa nội dung chỉ cần biết link, thì ai xem repo cũng có thể đổi dữ liệu hai acc này. Dữ liệu sửa bậy không vào được HTML, và export có thời gian ở tương lai quá 24 giờ bị từ chối. Nhưng nó vẫn có thể làm hiện sai số liệu, làm app chậm đi (trong giới hạn 256 KB), hoặc có timestamp hơi muộn hơn giờ máy (ở tương lai nhưng chưa quá 24 giờ) khiến bản thật bị coi là cũ hơn. Khi đó sửa lại nội dung trên jstash rồi bấm Xoá acc để tải lại bản đúng.
+- **Trình duyệt:** các request dùng `AbortSignal.timeout` (có từ Safari/iOS 16, Chrome 103, Firefox 100). Trình duyệt cũ hơn không tải được acc mặc định và tên mục.
+- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Nếu jstash cho người khác sửa nội dung chỉ cần biết link, thì ai xem repo cũng có thể đổi dữ liệu hai acc này. Dữ liệu sửa bậy không vào được HTML, export có thời gian ở tương lai quá 24 giờ bị từ chối, và mỗi link chỉ giữ một acc (mục 9.1) nên không cộng dồn acc trong storage. Nhưng nó vẫn có thể làm hiện sai số liệu, làm app chậm đi (trong giới hạn 256 KB), hoặc có timestamp hơi muộn hơn giờ máy (ở tương lai nhưng chưa quá 24 giờ) khiến bản thật bị coi là cũ hơn. Khi đó sửa lại nội dung trên jstash rồi bấm Xoá acc để tải lại bản đúng.
 - **Bộ dữ liệu bên ngoài:** nếu gói clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`. Gói npm chỉ có đồ mới khi tác giả phát hành bản mới (bản 0.19.1 ra ngày 29/10/2026, trong khi repo GitHub cập nhật liên tục), nên tên của đồ vừa ra trong game có thể hiện `#<ID>` một thời gian.
 
 ## 15. Kiểm thử
@@ -513,7 +519,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
   - `shouldRefresh`: cả 3 điều kiện, các trường hợp đang bị giới hạn (5 phút khi chưa có dữ liệu, 1 giờ cho hai trường hợp còn lại).
   - `nameOf` với ID có và chưa có trong bảng.
   - `itemTitle`: mục thường, module Crafting Station, Town Hall với vũ khí chưa max, đã max, và khi `thWeaponMax` chưa có.
-- `remote.js` (dùng `fetch` giả): `parseRemoteConfig` giữ và bỏ đúng phần tử; `fetchRemoteAccounts` trả kết quả đúng thứ tự gồm hợp lệ, lỗi `json`, `format`, `network`, `future`; mọi request có `cache: 'no-cache'` và `signal`; không đọc được `accounts.json` thì trả về `[]`.
+- `remote.js` (dùng `fetch` giả): `parseRemoteConfig` giữ và bỏ đúng phần tử; `fetchRemoteAccounts` trả kết quả đúng thứ tự gồm hợp lệ, lỗi `json`, `format`, `network`, `future`; mọi request có `cache: 'no-cache'` và `signal`; không đọc được `accounts.json` thì trả về `[]`. `planSync`: máy mới, bỏ qua bản không đổi, link đổi sang acc khác, hai link trùng acc, hai link đổi acc cho nhau, link lỗi giữ acc cũ, acc nhập tay hoặc acc có link cũ được gắn sang link mới.
 - `accounts.js` (dùng localStorage giả):
   - Đọc khi chưa có dữ liệu, JSON hỏng, phần tử hỏng.
   - Ra đủ các status `added`, `updated`, `older`, `storage-error`.

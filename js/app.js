@@ -2,7 +2,7 @@
 import { readExport, buildSnapshot, BUILDER_APPRENTICE, LAB_ASSISTANT } from './parse.js';
 import { slotStatus, assignedItem, attention, upcoming } from './status.js';
 import { loadNamesCache, refreshGameData, nameOf, itemTitle } from './names.js';
-import { fetchRemoteAccounts } from './remote.js';
+import { fetchRemoteAccounts, planSync } from './remote.js';
 import {
   loadAccounts, importExport, renameAccount, deleteAccount, loadView, saveView,
 } from './accounts.js';
@@ -24,6 +24,15 @@ const IMPORT_ERRORS = {
   format: 'Đây không phải dữ liệu export của Clash of Clans (thiếu tag hoặc timestamp).',
   future: 'Thời gian export ở tương lai so với giờ trên máy. Kiểm tra lại giờ máy hoặc nội dung đã dán.',
   'storage-error': 'Không lưu được: trình duyệt chặn hoặc hết chỗ lưu.',
+};
+// Lý do hiện ở chân trang khi một acc mặc định chưa cập nhật được.
+const SYNC_ERRORS = {
+  network: 'không tải được',
+  json: 'nội dung link không phải dữ liệu export',
+  format: 'nội dung link không phải dữ liệu export',
+  future: 'thời gian export ở tương lai',
+  duplicate: 'trùng acc với link khác',
+  'storage-error': 'không lưu được vào trình duyệt',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -457,19 +466,18 @@ async function syncRemote() {
     finishSync();
     return;
   }
-  let changed = false;
-  for (const result of results) {
-    if (!result.value) continue;
-    // So với danh sách đang hiện (không phải storage): nếu tab khác đã ghi bản mới vào storage thì
-    // importExport trả 'updated' và tab này đọc lại, vẽ lại.
-    const stored = accounts.find((account) => account.tag === result.value.tag);
-    if (stored && stored.url === result.url && stored.export.timestamp === result.value.timestamp) continue;
-    const { status } = importExport(result.value, { name: result.name, url: result.url });
+  // So với danh sách đang hiện (không phải storage): nếu tab khác đã ghi bản mới vào storage thì
+  // importExport trả 'updated' và tab này đọc lại, vẽ lại.
+  const { remove, save, failed } = planSync(accounts, results);
+  for (const tag of remove) deleteAccount(tag);
+  let changed = remove.length > 0;
+  for (const { value, name, url } of save) {
+    const { status } = importExport(value, { name, url });
     if (status === 'added' || status === 'updated') changed = true;
+    if (status === 'storage-error') failed.push({ name, error: status });
   }
-  const failed = results.filter((result) => !result.value).map((result) => result.name);
   syncText = failed.length > 0
-    ? `Không tải được ${failed.join(', ')} từ link trong accounts.json, đang dùng bản đã lưu.`
+    ? `Chưa cập nhật được acc mặc định: ${failed.map(({ name, error }) => `${name} (${SYNC_ERRORS[error]})`).join(', ')}.`
     : `Đã kiểm tra dữ liệu mới của acc mặc định lúc ${formatClock(lastSyncAt)}.`;
   if (changed) {
     accounts = loadAccounts();

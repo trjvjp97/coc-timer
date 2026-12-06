@@ -7,7 +7,7 @@ Web theo dõi thời gian nâng cấp Clash of Clans cho nhiều acc. Web cho bi
 - **Acc mặc định:** `accounts.json` ghi tên và link jstash của từng acc. Mỗi lần mở web (và mỗi lần mở lại app từ nền, tối đa mỗi phút một lần), web tải bản mới nhất từ các link này, rồi lưu lại một bản để xem được khi offline.
 - **Nhập JSON:** dán JSON export của acc bất kỳ. Nhập lại cùng acc thì thay bằng bản mới hơn.
 - **Dòng thời gian:** mục của mọi acc xếp theo giờ xong. Khối "Cần làm ngay" gom mục đã xong, thợ rảnh, Lab/Pet House/Star Lab trống, trợ thủ chưa giao việc hoặc có lượt mới, và Clock Tower sẵn sàng.
-- **Theo acc:** mỗi acc một thẻ gồm chỗ trống, các mục đang chạy, trợ thủ và Clock Tower. Đổi tên và xoá acc ngay trên thẻ. Acc mặc định bị xoá sẽ được tải lại ở lần đồng bộ kế tiếp (khi mở hoặc mở lại app, cách lần trước ít nhất 1 phút), nên nút Xoá cũng là cách làm mới khi dữ liệu lưu bị lỗi.
+- **Theo acc:** mỗi acc một thẻ gồm chỗ trống, các mục đang chạy, trợ thủ và Clock Tower. Đổi tên và xoá acc ngay trên thẻ. Acc mặc định bị xoá sẽ được tải lại ở lần đồng bộ kế tiếp (khi mở hoặc mở lại app, cách lần trước ít nhất 1 phút), nên nút Xoá cũng là cách tải lại từ đầu khi bản đã lưu bị sai.
 - Mục được gán Builder's Apprentice hoặc Lab Assistant lặp lại (⚡) được ước tính giờ xong (dấu `~`).
 - Tên mục lấy từ bộ dữ liệu [clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data) (MIT) và tự cập nhật, không cần sửa code.
 - Cài như app (PWA), xem được khi không có mạng.
@@ -28,6 +28,8 @@ Thêm, bớt hay đổi link acc mặc định thì sửa `accounts.json` rồi 
 ```
 
 Link nên nằm trên `https://j.jstash.app`, vì CSP trong `index.html` chỉ cho web gọi tới host này. Muốn dùng host khác thì thêm host đó vào `connect-src` của CSP.
+
+Mỗi link chỉ gắn với một acc. Nội dung link đổi sang acc khác thì acc cũ của link bị xoá và thay bằng acc mới. Hai link chứa cùng một acc thì web không dùng link nào trong hai link đó và chân trang báo "trùng acc với link khác". `name` chỉ dùng khi acc được thêm lần đầu; acc đã lưu giữ tên đang có (đổi tên ngay trên thẻ). Bỏ một acc khỏi `accounts.json` thì các máy đã có acc đó vẫn giữ nó, không còn được cập nhật, cho tới khi bấm Xoá.
 
 ## Chạy trên máy
 
@@ -88,13 +90,14 @@ Mở link web (HTTPS) trên điện thoại, khi đang có mạng, để web t�
 ## Lưu ý và giới hạn
 
 - Mỗi trình duyệt trên mỗi máy lưu riêng: acc mặc định tự có ở mọi máy, còn acc nhập tay chỉ có ở máy đã nhập. Trên iPhone, Safari và app đã thêm vào màn hình chính cũng lưu riêng.
+- Cần trình duyệt đời mới: iPhone/iPad từ iOS 16, hoặc Chrome, Edge, Firefox, Safari bản phát hành từ cuối năm 2022 trở đi. Bản cũ hơn có thể không tải được acc mặc định và tên mục.
 - JSON là ảnh chụp tại lúc export. Dùng gem hay sách để xong sớm thì phải export và cập nhật lại.
 - JSON không có thông tin potion: nếu lúc export đang dùng Builder Potion hay Research Potion thì thực tế xong sớm hơn web tính. Nên export lại sau khi hết potion.
 - Giờ có dấu `~` là ước tính khi có trợ thủ, dựa trên chu kỳ 23 giờ lấy từ nguồn bên thứ ba. Web ghi "lượt mới" thay cho "sẵn sàng", vì JSON không cho biết trợ thủ đã được dùng trong ngày chưa. Tên Prospector và Alchemist có thể bị đổi chỗ cho nhau do bộ dữ liệu thiếu ID.
 - Town Hall đang nâng cấp khi vũ khí chưa max sẽ ghi "nâng TH hoặc vũ khí", vì JSON không phân biệt hai trường hợp này.
 - Gear Up hiện như nâng cấp thường và được tính vào thợ làng chính.
 - Web dựa vào giờ trên máy: giờ máy sai thì đếm ngược sai. Bản export có thời gian sau giờ máy quá 24 giờ bị từ chối.
-- Acc có dữ liệu lưu bị hỏng sẽ bị bỏ qua khi đọc; nhập lại JSON là có lại. Với acc mặc định thì xoá acc rồi mở lại web.
+- Acc có dữ liệu lưu bị hỏng sẽ bị bỏ qua khi đọc; nhập lại JSON là có lại. Acc mặc định thì tự có lại ở lần đồng bộ sau.
 - Đồ mới ra trong game có thể hiện dạng `#ID` cho tới khi bộ dữ liệu phát hành bản npm mới.
 - Repo public nên ai xem repo cũng thấy link jstash và dữ liệu hai acc mặc định. Nếu jstash cho sửa nội dung chỉ cần biết link, thì người khác cũng sửa được dữ liệu đó (xem mục 9.1 và 14 của file thiết kế).
 - Các giới hạn còn lại (luật đếm thợ B.O.B và thợ Builder Base, thợ Goblin trong sự kiện…) xem mục 14 của file thiết kế.

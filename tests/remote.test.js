@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRemoteConfig, fetchRemoteAccounts } from '../js/remote.js';
+import { parseRemoteConfig, fetchRemoteAccounts, planSync } from '../js/remote.js';
 
 const MAIN = 'https://j.example.app/main';
 const SUB = 'https://j.example.app/sub';
@@ -78,5 +78,83 @@ describe('fetchRemoteAccounts', () => {
   it('không đọc được accounts.json thì trả về mảng rỗng', async () => {
     assert.deepEqual(await fetchRemoteAccounts(fakeFetch({}).fetchFn), []);
     assert.deepEqual(await fetchRemoteAccounts(fakeFetch({ './accounts.json': '{hỏng' }).fetchFn), []);
+  });
+});
+
+describe('planSync', () => {
+  // Acc đang hiện; url bỏ trống là acc nhập tay.
+  const account = (tag, timestamp, url) => ({
+    tag, name: tag, export: { tag, timestamp, buildings: [] }, ...(url ? { url } : {}),
+  });
+  const ok = (name, url, tag, timestamp) => ({ name, url, value: { tag, timestamp, buildings: [] } });
+
+  it('máy mới: lưu mọi bản hợp lệ, link lỗi vào failed theo đúng thứ tự', () => {
+    const results = [{ name: 'Hỏng', url: BROKEN, error: 'network' }, ok('Main account', MAIN, '#MAIN0001', 100)];
+    assert.deepEqual(planSync([], results), {
+      remove: [],
+      save: [{ value: results[1].value, name: 'Main account', url: MAIN }],
+      failed: [{ name: 'Hỏng', error: 'network' }],
+    });
+  });
+
+  it('bỏ qua bản trùng tag, link và timestamp với acc đang hiện; lưu bản mới hơn', () => {
+    const accounts = [account('#MAIN0001', 100, MAIN), account('#SUB00001', 100, SUB)];
+    const results = [ok('Main account', MAIN, '#MAIN0001', 100), ok('Sub account', SUB, '#SUB00001', 200)];
+    assert.deepEqual(planSync(accounts, results), {
+      remove: [],
+      save: [{ value: results[1].value, name: 'Sub account', url: SUB }],
+      failed: [],
+    });
+  });
+
+  it('link đổi sang acc khác: xoá acc cũ của link rồi lưu acc mới, acc nhập tay giữ nguyên', () => {
+    const accounts = [account('#MAIN0001', 100, MAIN), account('#HAND0001', 100)];
+    const results = [ok('Main account', MAIN, '#NEW00001', 200)];
+    assert.deepEqual(planSync(accounts, results), {
+      remove: ['#MAIN0001'],
+      save: [{ value: results[0].value, name: 'Main account', url: MAIN }],
+      failed: [],
+    });
+  });
+
+  it('hai link trả về cùng một acc: không dùng link nào và không xoá acc nào', () => {
+    const accounts = [account('#MAIN0001', 100, MAIN), account('#SUB00001', 100, SUB)];
+    const results = [ok('Main account', MAIN, '#SUB00001', 200), ok('Sub account', SUB, '#SUB00001', 200)];
+    assert.deepEqual(planSync(accounts, results), {
+      remove: [],
+      save: [],
+      failed: [{ name: 'Main account', error: 'duplicate' }, { name: 'Sub account', error: 'duplicate' }],
+    });
+  });
+
+  it('hai link đổi acc cho nhau: không xoá acc nào, mỗi acc được gắn sang link mới', () => {
+    const accounts = [account('#MAIN0001', 100, MAIN), account('#SUB00001', 100, SUB)];
+    const results = [ok('Main account', MAIN, '#SUB00001', 100), ok('Sub account', SUB, '#MAIN0001', 100)];
+    const plan = planSync(accounts, results);
+    assert.deepEqual(plan.remove, []);
+    assert.deepEqual(plan.save.map(({ value, url }) => [value.tag, url]), [['#SUB00001', MAIN], ['#MAIN0001', SUB]]);
+  });
+
+  it('link lỗi thì giữ acc đang gắn với link đó', () => {
+    const accounts = [account('#MAIN0001', 100, MAIN)];
+    const results = [{ name: 'Main account', url: MAIN, error: 'format' }];
+    assert.deepEqual(planSync(accounts, results), {
+      remove: [],
+      save: [],
+      failed: [{ name: 'Main account', error: 'format' }],
+    });
+  });
+
+  it('acc nhập tay hoặc acc có link cũ (đã bỏ khỏi accounts.json) trùng tag thì được gắn sang link mới', () => {
+    const accounts = [account('#MAIN0001', 100), account('#SUB00001', 100, 'https://j.example.app/old')];
+    const results = [ok('Main account', MAIN, '#MAIN0001', 100), ok('Sub account', SUB, '#SUB00001', 100)];
+    assert.deepEqual(planSync(accounts, results), {
+      remove: [],
+      save: [
+        { value: results[0].value, name: 'Main account', url: MAIN },
+        { value: results[1].value, name: 'Sub account', url: SUB },
+      ],
+      failed: [],
+    });
   });
 });

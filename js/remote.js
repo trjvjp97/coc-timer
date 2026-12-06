@@ -53,3 +53,31 @@ export async function fetchRemoteAccounts(fetchFn = defaultFetch) {
     return parsed.ok ? { name, url, value: parsed.value } : { name, url, error: parsed.error };
   }));
 }
+
+// So kết quả tải với danh sách acc đang hiện. Mỗi link gắn với tối đa một acc:
+// - Nhiều link trả về cùng một tag: không dùng link nào trong số đó, mỗi link báo lỗi 'duplicate'.
+// - remove: acc đang gắn với một link hợp lệ mà không link hợp lệ nào còn trả về tag của nó (link đã
+//   đổi sang acc khác), để sửa nội dung link nhiều lần không cộng dồn acc. Acc nhập tay và acc của
+//   link lỗi được giữ.
+// - save: bản hợp lệ, trừ bản trùng tag, link và timestamp với acc đang hiện.
+// Trả về { remove: [tag], save: [{ value, name, url }], failed: [{ name, error }] }.
+export function planSync(accounts, results) {
+  const tagCount = new Map();
+  for (const { value } of results) {
+    if (value) tagCount.set(value.tag, (tagCount.get(value.tag) ?? 0) + 1);
+  }
+  const accepted = results.filter(({ value }) => value && tagCount.get(value.tag) === 1);
+  const failed = results
+    .filter(({ value }) => !value || tagCount.get(value.tag) > 1)
+    .map(({ name, value, error }) => ({ name, error: value ? 'duplicate' : error }));
+  const acceptedTags = new Set(accepted.map(({ value }) => value.tag));
+  const acceptedUrls = new Set(accepted.map(({ url }) => url));
+  const remove = accounts
+    .filter((account) => acceptedUrls.has(account.url) && !acceptedTags.has(account.tag))
+    .map((account) => account.tag);
+  const save = accepted
+    .filter(({ url, value }) => !accounts.some((account) => account.tag === value.tag
+      && account.url === url && account.export.timestamp === value.timestamp))
+    .map(({ name, url, value }) => ({ value, name, url }));
+  return { remove, save, failed };
+}
