@@ -425,6 +425,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Trợ thủ:** chu kỳ 23 giờ lấy từ nguồn bên thứ ba. Nếu các trợ thủ dùng chung đồng hồ, trợ thủ chưa dùng trong ngày vẫn có thể bị ghi thời gian chờ, vì vậy app ghi "lượt mới" thay cho "sẵn sàng". Bộ dữ liệu ghi Prospector là `93000002` nhưng thiếu ID của Alchemist, nên tên hai trợ thủ này có thể bị đổi chỗ cho nhau.
 - **Đếm thợ:** luật đếm thợ B.O.B và thợ Builder Base lấy theo Clash Max, chưa đối chiếu được trong game. Thợ Goblin trong sự kiện không có trong JSON.
 - **Dữ liệu theo máy:** mỗi trình duyệt trên mỗi máy lưu riêng. Trên iPhone, Safari và app đã thêm vào màn hình chính cũng lưu riêng. Xoá dữ liệu trình duyệt thì mất.
+- **Dữ liệu acc hỏng:** acc có bản export không còn hợp lệ (dữ liệu hỏng, hoặc sau này siết điều kiện của `isExport`) bị bỏ qua khi đọc, và mất hẳn ở lần ghi kế tiếp (nhập, đổi tên, xoá). App không giữ bản sao lưu; nhập lại JSON từ game là khôi phục được.
 - **Đồng hồ máy:** đếm ngược dựa trên giờ của thiết bị. Giờ máy sai thì kết quả sai theo.
 - **Bộ dữ liệu bên ngoài:** nếu gói clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`. Gói npm chỉ có đồ mới khi tác giả phát hành bản mới (bản 0.19.1 ra ngày 29/10/2026, trong khi repo GitHub cập nhật liên tục), nên tên của đồ vừa ra trong game có thể hiện `#<ID>` một thời gian.
 
