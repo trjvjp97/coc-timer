@@ -431,7 +431,7 @@ async function refreshNames() {
     gameData = fresh;
     render();
   } else {
-    render();
+    renderFooter(Date.now());
   }
 }
 
@@ -454,10 +454,9 @@ async function syncRemote() {
   }
   if (results.length === 0) {
     syncText = '';
-    render();
+    finishSync();
     return;
   }
-  if (results.length === 0) return;
   let changed = false;
   for (const result of results) {
     if (!result.value) continue;
@@ -478,8 +477,15 @@ async function syncRemote() {
     render();
     refreshNames();
   } else {
-    render();
+    finishSync();
   }
+}
+
+// Đồng bộ xong mà không có gì đổi: chỉ vẽ lại chân trang, trừ khi chưa có acc nào (cần hiện lại khung
+// "Chưa có acc nào" đã ẩn trong lúc tải). Vẽ lại cả trang không cần thiết sẽ làm nhảy con trỏ ô đổi tên.
+function finishSync() {
+  if (accounts.length === 0) render();
+  else renderFooter(Date.now());
 }
 
 // ---------- Nhập JSON ----------
