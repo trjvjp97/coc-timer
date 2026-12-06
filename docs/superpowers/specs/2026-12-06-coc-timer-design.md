@@ -319,6 +319,8 @@ Mọi hàm dùng múi giờ của máy.
   - Padding tôn trọng `env(safe-area-inset-*)` (dùng kèm `viewport-fit=cover`).
   - Giờ và đếm ngược dùng `font-variant-numeric: tabular-nums`.
   - Nút bấm có chữ; nút chỉ có icon thì có `aria-label` tiếng Việt.
+  - Nút bấm cao tối thiểu 44px (vùng chạm trên điện thoại). Ô nhập chữ (ô dán JSON, ô đổi tên) dùng cỡ 16px, vì nhỏ hơn thì Safari iOS tự phóng to trang khi chạm vào.
+  - Khi trình duyệt tắt JavaScript, trang hiện dòng "Cần bật JavaScript để dùng CoC Timer."
 - Thanh trên gồm tên app, nút `＋ Nhập JSON` và nút chuyển chế độ (`Dòng thời gian` | `Theo acc`, có `aria-pressed`).
 - Chưa có acc nào: hiện hướng dẫn lấy JSON trong game (Settings → More Settings → Data Export → Copy), kèm nút Nhập JSON.
 - Giờ ước tính hiện kèm `~` phía trước. Item có `helperId` thì có thêm ⚡ sau tên.
