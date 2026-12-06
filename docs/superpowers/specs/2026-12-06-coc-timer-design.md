@@ -106,7 +106,7 @@ ID dùng trong logic:
 
 `readExport(text)` trả về một trong các giá trị sau:
 
-- `{ ok: true, value }`: `value` là object, có `tag` là chuỗi khớp `/^#[0-9A-Z]{3,}$/` và có `timestamp` là số nguyên dương.
+- `{ ok: true, value }`: `value` là object, có `tag` là chuỗi khớp `/^#[0-9A-Z]{3,}$/` và có `timestamp` là số nguyên dương, không quá 8.64e12 (giới hạn của `Date`, tính bằng giây). Timestamp lớn hơn là dữ liệu hỏng, hiển thị thành "NaN" và làm phép tính ms mất chính xác.
 - `{ ok: false, error: 'json' }`: `text` (đã trim) không parse được bằng `JSON.parse`.
 - `{ ok: false, error: 'format' }`: parse được nhưng không thỏa điều kiện của `value`.
 
@@ -164,7 +164,7 @@ Phần tử `buildings` có `types` là mảng: với mỗi `types[t].modules[m]
   - `readyAt`: `(timestamp + helper_cooldown) * 1000` nếu `helper_cooldown > 0`, ngược lại là `null` (có lượt ngay).
   - `assignedKey`: `key` của item đầu tiên có `helperId` bằng `id` của trợ thủ này, không có thì là `null`.
 - `clockTowerReadyAt`: `(timestamp + boosts.clocktower_cooldown) * 1000` nếu key này là số không âm, ngược lại là `null`.
-- Ước tính: với item có `helperId`, tìm trợ thủ cùng ID trong `helpers`. Nếu có và `level > 0` thì đặt `endAt = (timestamp + helperFinishSeconds({ remaining: timer, workRate: level, cooldown: helper_cooldown ?? 0 })) * 1000` và `estimated = true`. Không có trợ thủ đó thì giữ `endAt = rawEndAt`.
+- Ước tính: với item có `helperId`, tìm trợ thủ cùng ID trong `helpers`. Nếu có, `level > 0`, và thời gian còn lại `remaining = rawEndAt / 1000 − timestamp` nằm trong khoảng (0, 1 năm], thì đặt `endAt = (timestamp + helperFinishSeconds({ remaining, workRate: level, cooldown: helper_cooldown ?? 0 })) * 1000` và `estimated = true`. Với dữ liệu hợp lệ, `remaining` đúng bằng `timer`; điều kiện này chặn vòng lặp ước tính khỏi giá trị khổng lồ do sai số làm tròn. Các trường hợp còn lại giữ `endAt = rawEndAt`.
 
 ### 5.7 Snapshot
 
@@ -433,7 +433,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đã thay bằng `#TEST0001`. `timestamp = 1796556491` tương ứng 18:28:11 Chủ Nhật 06/12/2026 (UTC+7).
 
 - `parse.js`:
-  - `readExport`: chuỗi không phải JSON, JSON không phải object, thiếu tag, tag sai dạng, timestamp không phải số nguyên dương, chuỗi có khoảng trắng hai đầu.
+  - `readExport`: chuỗi không phải JSON, JSON không phải object, thiếu tag, tag sai dạng, timestamp không phải số nguyên dương, timestamp vượt giới hạn của `Date`, chuỗi có khoảng trắng hai đầu.
   - Fixture ra đúng 10 item:
 
     | section | id | level | Giờ xong (ms) | Ước tính |
@@ -461,6 +461,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
     - Phần tử sai kiểu thì bị bỏ qua.
     - Key trùng tên thuộc tính của `Object.prototype` (`constructor`, `toString`, `__proto__`) vẫn vào nhóm `other`.
     - Timer quá 1 năm bị bỏ qua, kể cả khi có trợ thủ (không bị treo).
+    - Gọi thẳng `buildSnapshot` với timestamp khổng lồ (ví dụ 5.07e39) và có trợ thủ: trả về ngay, mục không được ước tính.
 - `estimate.js`: các ca ở bảng mục 6.
 - `status.js` (dùng snapshot của fixture):
   - Tại `now = exportedAt`: thợ 5/5 bận, thợ BB 2/2 bận, Lab, Pet và Star Lab đều bận, `attention` rỗng.
