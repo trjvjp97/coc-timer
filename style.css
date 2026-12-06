@@ -116,6 +116,21 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; }
 .left { text-align: right; }
 .what .acc { display: block; font-size: 13px; color: var(--muted); }
 
+/* Dòng sắp xong (spec mục 11.1). Vạch và nền vẽ bằng ::before, tràn ra lề 8px mỗi bên,
+   nên chữ trong dòng vẫn thẳng hàng với dòng thường. Nền là --warn và --danger pha trong suốt. */
+.row.near, .row.soon { position: relative; isolation: isolate; }
+.row.near::before, .row.soon::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8px;
+  z-index: -1;
+  border-left: 3px solid var(--warn);
+  background: rgb(251 191 36 / 0.1);
+}
+.row.soon::before { border-left-color: var(--danger); background: rgb(248 113 113 / 0.18); }
+.row.near .left { color: var(--warn); }
+.row.soon .left { color: var(--danger); font-weight: 600; }
+
 .tag {
   display: inline-block;
   margin-left: 6px;

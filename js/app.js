@@ -1,6 +1,6 @@
 // Điểm vào của app: nối giao diện với các module logic.
 import { readExport, buildSnapshot, BUILDER_APPRENTICE, LAB_ASSISTANT } from './parse.js';
-import { slotStatus, assignedItem, attention, upcoming } from './status.js';
+import { slotStatus, assignedItem, attention, upcoming, urgency } from './status.js';
 import { loadNamesCache, refreshGameData, nameOf, itemTitle } from './names.js';
 import { fetchRemoteAccounts, planSync } from './remote.js';
 import {
@@ -74,6 +74,13 @@ function countdown(at, now) {
   const node = el('span', 'left', formatDuration(at - now));
   node.dataset.at = String(at);
   return node;
+}
+
+// Tô dòng theo mức gần của mốc (spec mục 11.1): class 'near' hoặc 'soon' trên .row.
+function markUrgency(row, msLeft) {
+  const level = urgency(msLeft);
+  row.classList.toggle('near', level === 'near');
+  row.classList.toggle('soon', level === 'soon');
 }
 
 function slotTag(item) {
@@ -208,6 +215,7 @@ function timelineRow(event, now) {
   else what.append(el('span', 'name', 'Clock Tower sẵn sàng'), builderTag());
   what.append(el('span', 'acc', event.account.name));
   row.append(el('span', 'time', (estimated ? '~' : '') + formatClock(event.at)), what, countdown(event.at, now));
+  markUrgency(row, event.at - now);
   return row;
 }
 
@@ -250,6 +258,7 @@ function cardRow(item, sectionTitle, now) {
   } else {
     const when = (item.estimated ? '~' : '') + formatDateTime(item.endAt, now);
     row.append(name, countdown(item.endAt, now), el('span', 'when', when));
+    markUrgency(row, item.endAt - now);
   }
   return row;
 }
@@ -439,7 +448,10 @@ function tick() {
     return;
   }
   for (const node of document.querySelectorAll('[data-at]')) {
-    node.textContent = formatDuration(Number(node.dataset.at) - now);
+    const left = Number(node.dataset.at) - now;
+    node.textContent = formatDuration(left);
+    // Chữ đếm ngược chỉ nằm trong .row (timelineRow, cardRow).
+    markUrgency(node.closest('.row'), left);
   }
   for (const node of document.querySelectorAll('[data-since]')) {
     node.textContent = `cập nhật ${formatAge(now - Number(node.dataset.since))}`;
