@@ -44,6 +44,10 @@ const FILES = {
   '/data/builder/defenses/multi-mortar.json': { dataId: 1000045, name: 'Multi Mortar' },
 };
 
+const TEN_FILES = Object.fromEntries(
+  Array.from({ length: 10 }, (_, i) => [`/data/home/troops/t${i}.json`, { dataId: 4000000 + i, name: `T${i}` }]),
+);
+
 // Các route của jsDelivr cho một phiên bản: resolve, danh sách file, nội dung file.
 function packageRoutes(version, files = FILES, extraFiles = []) {
   return {
@@ -81,12 +85,20 @@ describe('fetchLatestVersion', () => {
   it('đọc phiên bản mới nhất, hỏi lại server mỗi lần', async () => {
     const { fetchFn, calls } = fakeFetch({ [RESOLVE_URL]: { version: '0.19.1' } });
     assert.equal(await fetchLatestVersion(fetchFn), '0.19.1');
-    assert.deepEqual(calls, [{ url: RESOLVE_URL, init: { cache: 'no-cache' } }]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, RESOLVE_URL);
+    assert.equal(calls[0].init.cache, 'no-cache');
+    assert.ok(calls[0].init.signal instanceof AbortSignal);
   });
 
   it('thất bại khi lỗi mạng hoặc thiếu version', async () => {
     await assert.rejects(fetchLatestVersion(fakeFetch({}).fetchFn));
     await assert.rejects(fetchLatestVersion(fakeFetch({ [RESOLVE_URL]: { version: '' } }).fetchFn), /phiên bản/);
+  });
+
+  it('từ chối version có ký tự làm đổi đường dẫn URL', async () => {
+    const { fetchFn } = fakeFetch({ [RESOLVE_URL]: { version: '1.0.0/../x' } });
+    await assert.rejects(fetchLatestVersion(fetchFn), /phiên bản/);
   });
 });
 
@@ -97,9 +109,12 @@ describe('fetchGameData', () => {
     assert.deepEqual(data, {
       names: { 28000000: 'Barbarian King', 1000001: 'Town Hall', 1000045: 'Multi Mortar' },
       thWeaponMax: { 17: 5 },
+      complete: true,
     });
     const fileUrls = calls.map((call) => call.url).filter((url) => url.startsWith(CDN));
     assert.deepEqual(fileUrls.sort(), Object.keys(FILES).map((name) => `${CDN}0.19.1${name}`).sort());
+    // Mọi request đều có signal để tự huỷ khi quá lâu.
+    assert.ok(calls.every((call) => call.init?.signal instanceof AbortSignal));
   });
 
   it('thất bại khi không tải được danh sách file', async () => {
@@ -111,13 +126,13 @@ describe('fetchGameData', () => {
   });
 
   it('bỏ qua lỗi lẻ tẻ, nhưng thất bại khi hơn 10% số file lỗi', async () => {
-    const tenFiles = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`/data/home/troops/t${i}.json`, { dataId: 4000000 + i, name: `T${i}` }]));
-    // 10 file tải được + 1 file lỗi = 1/11 ≤ 10%: vẫn thành công.
-    const oneMissing = fakeFetch(packageRoutes('1.0.0', tenFiles, ['/data/home/troops/missing-1.json']));
+    // 10 file tải được + 1 file lỗi = 1/11 ≤ 10%: vẫn thành công nhưng đánh dấu là thiếu.
+    const oneMissing = fakeFetch(packageRoutes('1.0.0', TEN_FILES, ['/data/home/troops/missing-1.json']));
     const data = await fetchGameData('1.0.0', oneMissing.fetchFn);
     assert.equal(Object.keys(data.names).length, 10);
+    assert.equal(data.complete, false);
     // 10 file tải được + 2 file lỗi = 2/12 > 10%: thất bại.
-    const twoMissing = fakeFetch(packageRoutes('1.0.0', tenFiles, ['/data/home/troops/missing-1.json', '/data/home/troops/missing-2.json']));
+    const twoMissing = fakeFetch(packageRoutes('1.0.0', TEN_FILES, ['/data/home/troops/missing-1.json', '/data/home/troops/missing-2.json']));
     await assert.rejects(fetchGameData('1.0.0', twoMissing.fetchFn), /file tải lỗi/);
   });
 });
@@ -190,6 +205,18 @@ describe('loadNamesCache và refreshGameData', () => {
     assert.equal(fresh.version, '0.19.1');
     assert.equal(fresh.names[1], undefined);
     assert.equal(fresh.names[1000045], 'Multi Mortar');
+  });
+
+  it('tải thiếu file: vẫn dùng dữ liệu nhưng không ghi version, lần làm mới sau tải lại đủ', async () => {
+    const routes = packageRoutes('1.0.0', TEN_FILES, ['/data/home/troops/missing-1.json']);
+    const partial = await refreshGameData({ now: NOW, fetchFn: fakeFetch(routes).fetchFn });
+    assert.equal(partial.version, null);
+    assert.equal(Object.keys(partial.names).length, 10);
+    assert.deepEqual(loadNamesCache(), partial);
+    // 24 giờ sau phiên bản vẫn là 1.0.0, nhưng cache không có version nên tải lại danh sách file.
+    const second = fakeFetch(routes);
+    await refreshGameData({ now: NOW + 24 * HOUR, fetchFn: second.fetchFn });
+    assert.ok(second.calls.some((call) => call.url === `${DATA_API}@1.0.0?structure=flat`));
   });
 
   it('không cần kiểm tra thì trả về null và không gọi mạng', async () => {

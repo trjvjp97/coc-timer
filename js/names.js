@@ -13,6 +13,8 @@ const HOUR_MS = 60 * MINUTE_MS;
 const RETRY_EMPTY_MS = 5 * MINUTE_MS;
 const RETRY_MS = HOUR_MS;
 const REFRESH_AFTER_MS = 24 * HOUR_MS;
+const REQUEST_TIMEOUT_MS = 15 * 1000;
+const VERSION_PATTERN = /^[0-9A-Za-z.+-]+$/; // số phiên bản npm, không chứa / ? # để không đổi đường dẫn URL
 
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -69,7 +71,8 @@ export function isDataFile(path) {
 const defaultFetch = (url, init) => fetch(url, init);
 
 async function getJson(fetchFn, url, init) {
-  const response = await fetchFn(url, init);
+  // Request quá 15 giây thì huỷ, để một kết nối treo không chặn mọi lần làm mới về sau.
+  const response = await fetchFn(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
   return response.json();
 }
@@ -77,13 +80,14 @@ async function getJson(fetchFn, url, init) {
 // Phiên bản mới nhất của gói npm (spec mục 8.2, bước 1).
 export async function fetchLatestVersion(fetchFn = defaultFetch) {
   const body = await getJson(fetchFn, `${DATA_API}/resolved?specifier=latest`, { cache: 'no-cache' });
-  if (!isRecord(body) || typeof body.version !== 'string' || body.version === '') {
+  if (!isRecord(body) || typeof body.version !== 'string' || !VERSION_PATTERN.test(body.version)) {
     throw new Error('Không đọc được phiên bản mới nhất');
   }
   return body.version;
 }
 
 // Tải và rút gọn bộ dữ liệu của một phiên bản (spec mục 8.2, bước 2–4).
+// complete = false khi có file tải lỗi (nhưng không quá 10%): dữ liệu vẫn dùng được, chỉ thiếu vài tên.
 // URL có số phiên bản nên nội dung không đổi, để trình duyệt cache bình thường.
 export async function fetchGameData(version, fetchFn = defaultFetch) {
   const listing = await getJson(fetchFn, `${DATA_API}@${version}?structure=flat`);
@@ -107,7 +111,7 @@ export async function fetchGameData(version, fetchFn = defaultFetch) {
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, paths.length) }, () => worker()));
   if (failures > paths.length * MAX_FAILURE_RATIO) throw new Error(`${failures}/${paths.length} file tải lỗi`);
-  return extractGameData(objects.filter(Boolean));
+  return { ...extractGameData(objects.filter(Boolean)), complete: failures === 0 };
 }
 
 export function loadNamesCache() {
@@ -157,9 +161,16 @@ export function refreshGameData({ now = Date.now(), hasUnknownIds = false, fetch
   inFlight = (async () => {
     const version = await fetchLatestVersion(fetchFn);
     const data = version === current.version && current.fetchedAt !== null
-      ? { names: current.names, thWeaponMax: current.thWeaponMax }
+      ? { names: current.names, thWeaponMax: current.thWeaponMax, complete: true }
       : await fetchGameData(version, fetchFn);
-    const fresh = { version, fetchedAt: now, attemptedAt: now, ...data };
+    // Tải thiếu file thì không ghi version, để lần làm mới sau tải lại đủ thay vì dùng mãi bản thiếu.
+    const fresh = {
+      version: data.complete ? version : null,
+      fetchedAt: now,
+      attemptedAt: now,
+      names: data.names,
+      thWeaponMax: data.thWeaponMax,
+    };
     saveNamesCache(fresh);
     return fresh;
   })()
