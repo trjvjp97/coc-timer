@@ -380,7 +380,7 @@ Mọi hàm dùng múi giờ của máy.
 
 ### 11.4 Theo acc
 
-Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo lưới `repeat(auto-fill, minmax(360px, 1fr))`.
+Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo lưới `repeat(auto-fit, minmax(360px, 1fr))`. Cột trống được gộp lại, nên khi chỉ có 2 acc thì hai thẻ chia đều chiều ngang, không chừa một cột trống bên phải.
 
 - **Đầu thẻ:**
   - Tên acc (kèm tag nếu tên khác tag), `TH<townHall>`, `BH<builderHall>` (nếu có), chữ `jstash` với acc mặc định, và "cập nhật <formatAge>". Phần "cập nhật" đổi sang màu vàng khi bản export đã cũ hơn 24 giờ.
