@@ -8,6 +8,7 @@ Web theo dõi thời gian nâng cấp Clash of Clans cho nhiều acc. Web cho bi
 - **Nhập JSON:** dán JSON export của acc bất kỳ. Nhập lại cùng acc thì thay bằng bản mới hơn.
 - **Dòng thời gian:** mục của mọi acc xếp theo giờ xong. Khối "Cần làm ngay" gom mục đã xong, thợ rảnh, Lab/Pet House/Star Lab trống, trợ thủ chưa giao việc hoặc có lượt mới, và Clock Tower sẵn sàng. Mỗi acc chia thành dòng "Làng chính" và dòng "Làng thợ xây" (Builder Base).
 - **Theo acc:** mỗi acc một thẻ gồm chỗ trống của từng làng, các mục đang chạy, trợ thủ và Clock Tower. Đổi tên và xoá acc ngay trên thẻ. Acc mặc định bị xoá sẽ được tải lại ở lần đồng bộ kế tiếp (khi mở hoặc mở lại app, cách lần trước ít nhất 1 phút), nên nút Xoá cũng là cách tải lại từ đầu khi bản đã lưu bị sai.
+- **Tô dòng sắp xong:** dòng còn ≤ 8 giờ có vạch và nền vàng, dòng còn ≤ 2 giờ có vạch và nền đỏ, số đếm ngược màu đỏ in đậm. Áp dụng ở cả Dòng thời gian và thẻ acc, màu tự đổi khi qua mốc. Muốn đổi mốc thì sửa `NEAR_MS` và `SOON_MS` trong `js/status.js`.
 - Mục được gán Builder's Apprentice hoặc Lab Assistant lặp lại (⚡) được ước tính giờ xong (dấu `~`).
 - Tên mục lấy từ bộ dữ liệu [clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data) (MIT) và tự cập nhật, không cần sửa code.
 - Cài như app (PWA), xem được khi không có mạng.
