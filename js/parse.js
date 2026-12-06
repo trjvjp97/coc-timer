@@ -57,6 +57,8 @@ const OTHER_SECTION = { base: 'other', slot: null, helper: null };
 
 const isEntry = (value) => isObject(value) && Number.isInteger(value.data);
 const isPositive = (value) => Number.isFinite(value) && value > 0;
+const MAX_TIMER_SECONDS = 365 * 24 * 3600; // không nâng cấp nào dài tới 1 năm; lớn hơn là dữ liệu hỏng
+const isTimer = (value) => isPositive(value) && value <= MAX_TIMER_SECONDS;
 const levelOf = (entry) => (Number.isInteger(entry.lvl) && entry.lvl >= 0 ? entry.lvl : 0);
 const entriesOf = (value, key) => (Array.isArray(value[key]) ? value[key].filter(isEntry) : []);
 
@@ -83,18 +85,18 @@ function collectItems(value, timestamp) {
   const items = [];
   for (const [section, list] of Object.entries(value)) {
     if (section === 'helpers' || !Array.isArray(list)) continue;
-    const group = SECTIONS[section] ?? OTHER_SECTION;
+    const group = Object.hasOwn(SECTIONS, section) ? SECTIONS[section] : OTHER_SECTION;
     list.forEach((entry, index) => {
       if (!isEntry(entry)) return;
       const key = `${section}:${index}`;
-      if (isPositive(entry.timer)) {
+      if (isTimer(entry.timer)) {
         items.push(makeItem(entry, { key, section, group, timestamp, parentId: null }));
       }
       if (!Array.isArray(entry.types)) return;
       entry.types.forEach((type, t) => {
         if (!isEntry(type) || !Array.isArray(type.modules)) return;
         type.modules.forEach((module, m) => {
-          if (isEntry(module) && isPositive(module.timer)) {
+          if (isEntry(module) && isTimer(module.timer)) {
             items.push(makeItem(module, { key: `${key}:${t}:${m}`, section, group, timestamp, parentId: type.data }));
           }
         });

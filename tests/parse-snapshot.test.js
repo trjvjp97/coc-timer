@@ -142,3 +142,18 @@ describe('buildSnapshot với dữ liệu tự tạo', () => {
     assert.deepEqual(snapshot.capacity, { builders: 0, bbBuilders: 0, hasPetHouse: false, hasStarLab: false });
   });
 });
+
+describe('dữ liệu cố tình phá', () => {
+  const base = { tag: '#TEST0002', timestamp: 1000 };
+  it('key trùng tên thuộc tính của Object.prototype vẫn vào nhóm other', () => {
+    for (const key of ['constructor', 'toString', '__proto__']) {
+      const value = JSON.parse(`{"tag":"#TEST0002","timestamp":1000,"${key}":[{"data":1,"timer":10,"helper_recurrent":true}]}`);
+      const [item] = buildSnapshot(value).items;
+      assert.deepEqual([item.base, item.slot, item.helperId], ['other', null, null]);
+    }
+  });
+  it('timer quá lớn bị bỏ qua, không treo khi có trợ thủ', () => {
+    const snapshot = buildSnapshot({ ...base, buildings: [{ data: 1000070, timer: 1e22, helper_recurrent: true }], helpers: [{ data: 93000000, lvl: 1 }] });
+    assert.deepEqual(snapshot.items, []);
+  });
+});
