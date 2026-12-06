@@ -111,7 +111,7 @@ describe('planSync', () => {
     const accounts = [account('#MAIN0001', 100, MAIN), account('#HAND0001', 100)];
     const results = [ok('Main account', MAIN, '#NEW00001', 200)];
     assert.deepEqual(planSync(accounts, results), {
-      remove: ['#MAIN0001'],
+      remove: [{ tag: '#MAIN0001', url: MAIN }],
       save: [{ value: results[0].value, name: 'Main account', url: MAIN }],
       failed: [],
     });

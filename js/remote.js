@@ -60,7 +60,7 @@ export async function fetchRemoteAccounts(fetchFn = defaultFetch) {
 //   đổi sang acc khác), để sửa nội dung link nhiều lần không cộng dồn acc. Acc nhập tay và acc của
 //   link lỗi được giữ.
 // - save: bản hợp lệ, trừ bản trùng tag, link và timestamp với acc đang hiện.
-// Trả về { remove: [tag], save: [{ value, name, url }], failed: [{ name, error }] }.
+// Trả về { remove: [{ tag, url }], save: [{ value, name, url }], failed: [{ name, error }] }.
 export function planSync(accounts, results) {
   const tagCount = new Map();
   for (const { value } of results) {
@@ -74,7 +74,7 @@ export function planSync(accounts, results) {
   const acceptedUrls = new Set(accepted.map(({ url }) => url));
   const remove = accounts
     .filter((account) => acceptedUrls.has(account.url) && !acceptedTags.has(account.tag))
-    .map((account) => account.tag);
+    .map(({ tag, url }) => ({ tag, url }));
   const save = accepted
     .filter(({ url, value }) => !accounts.some((account) => account.tag === value.tag
       && account.url === url && account.export.timestamp === value.timestamp))

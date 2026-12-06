@@ -29,7 +29,7 @@ Thêm, bớt hay đổi link acc mặc định thì sửa `accounts.json` rồi 
 
 Link nên nằm trên `https://j.jstash.app`, vì CSP trong `index.html` chỉ cho web gọi tới host này. Muốn dùng host khác thì thêm host đó vào `connect-src` của CSP.
 
-Mỗi link chỉ gắn với một acc. Nội dung link đổi sang acc khác thì acc cũ của link bị xoá và thay bằng acc mới. Hai link chứa cùng một acc thì web không dùng link nào trong hai link đó và chân trang báo "trùng acc với link khác". `name` chỉ dùng khi acc được thêm lần đầu; acc đã lưu giữ tên đang có (đổi tên ngay trên thẻ). Bỏ một acc khỏi `accounts.json` thì các máy đã có acc đó vẫn giữ nó, không còn được cập nhật, cho tới khi bấm Xoá.
+Mỗi link chỉ gắn với một acc. Nội dung link đổi sang acc khác thì acc cũ của link bị xoá và thay bằng acc mới. Hai link chứa cùng một acc thì web không dùng link nào trong hai link đó và chân trang báo "trùng acc với link khác". `name` chỉ dùng khi acc được thêm (lần đầu, hoặc thêm lại sau khi bị xoá hay sau khi link đổi acc, lúc đó tên tự đặt trước đây mất); acc đã lưu giữ tên đang có (đổi tên ngay trên thẻ). Bỏ một acc khỏi `accounts.json` thì các máy đã có acc đó vẫn giữ nó, không còn được cập nhật, cho tới khi bấm Xoá.
 
 ## Chạy trên máy
 
@@ -99,7 +99,7 @@ Mở link web (HTTPS) trên điện thoại, khi đang có mạng, để web t�
 - Web dựa vào giờ trên máy: giờ máy sai thì đếm ngược sai. Bản export có thời gian sau giờ máy quá 24 giờ bị từ chối.
 - Acc có dữ liệu lưu bị hỏng sẽ bị bỏ qua khi đọc; nhập lại JSON là có lại. Acc mặc định thì tự có lại ở lần đồng bộ sau.
 - Đồ mới ra trong game có thể hiện dạng `#ID` cho tới khi bộ dữ liệu phát hành bản npm mới.
-- Repo public nên ai xem repo cũng thấy link jstash và dữ liệu hai acc mặc định. Nếu jstash cho sửa nội dung chỉ cần biết link, thì người khác cũng sửa được dữ liệu đó (xem mục 9.1 và 14 của file thiết kế).
+- Repo public nên ai xem repo cũng thấy link jstash và dữ liệu hai acc mặc định. Nếu jstash cho sửa nội dung chỉ cần biết link, thì người khác cũng sửa được dữ liệu đó. Nếu biết tag của acc khác trên máy (kể cả acc nhập tay), họ còn có thể ghi đè rồi làm xoá acc đó; nhập lại từ game là có lại (xem mục 9.1 và 14 của file thiết kế).
 - Các giới hạn còn lại (luật đếm thợ B.O.B và thợ Builder Base, thợ Goblin trong sự kiện…) xem mục 14 của file thiết kế.
 - Khi thêm hoặc bớt file của app, sửa danh sách `ASSETS` trong `sw.js` và tăng version trong hằng `CACHE` (`coc-timer-v1` → `coc-timer-v2`) để bản offline nhận đủ file mới. `npm test` sẽ báo nếu `ASSETS` có file không tồn tại hoặc thiếu file JS.
 

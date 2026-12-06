@@ -68,8 +68,10 @@ export function renameAccount(tag, name) {
   return next;
 }
 
-export function deleteAccount(tag) {
-  const next = loadAccounts().filter((account) => account.tag !== tag);
+// Có url (khi đồng bộ acc mặc định) thì chỉ xoá khi acc trong storage vẫn gắn đúng link đó: tab đang mở
+// từ trước có thể còn hiện bản cũ, trong khi tab khác vừa nhập tay lại acc cùng tag.
+export function deleteAccount(tag, url) {
+  const next = loadAccounts().filter((account) => account.tag !== tag || (url !== undefined && account.url !== url));
   save(next);
   return next;
 }

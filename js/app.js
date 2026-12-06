@@ -469,7 +469,7 @@ async function syncRemote() {
   // So với danh sách đang hiện (không phải storage): nếu tab khác đã ghi bản mới vào storage thì
   // importExport trả 'updated' và tab này đọc lại, vẽ lại.
   const { remove, save, failed } = planSync(accounts, results);
-  for (const tag of remove) deleteAccount(tag);
+  for (const { tag, url } of remove) deleteAccount(tag, url);
   let changed = remove.length > 0;
   for (const { value, name, url } of save) {
     const { status } = importExport(value, { name, url });

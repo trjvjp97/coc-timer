@@ -299,7 +299,7 @@ Key `coc-timer:accounts` lưu mảng `[{ tag, name, export, url? }]`, theo thứ
   - Tag đã có và `value.timestamp <` bản đang lưu: không đổi gì, `status: 'older'`.
   - Ghi storage lỗi: `status: 'storage-error'`, danh sách giữ như trước khi gọi.
 - `renameAccount(tag, name)`: trim, cắt còn tối đa 24 ký tự. Tên rỗng thì đặt lại bằng tag. Trả về danh sách mới.
-- `deleteAccount(tag)`: trả về danh sách mới.
+- `deleteAccount(tag, url)`: trả về danh sách mới. Có `url` (khi đồng bộ acc mặc định) thì chỉ xoá khi acc trong storage vẫn gắn đúng link đó, để tab mở từ trước không xoá nhầm acc cùng tag vừa được nhập tay lại ở tab khác.
 - `renameAccount` và `deleteAccount` bỏ qua lỗi ghi storage.
 
 Key `coc-timer:view` lưu `'timeline'` hoặc `'accounts'`. Giá trị khác hoặc không đọc được thì dùng `'timeline'`.
@@ -319,10 +319,10 @@ Người dùng lưu JSON export của mình lên jstash (link public, sửa đư
 - `fetchRemoteAccounts(fetchFn)`: tải `./accounts.json`, rồi tải từng link song song. Mọi request dùng `cache: 'no-cache'` (luôn hỏi lại server, jstash trả `ETag` nên không đổi thì rất nhẹ) và tự huỷ sau 15 giây. Nội dung được kiểm tra bằng `readExport`. Kết quả theo đúng thứ tự trong file: `{ name, url, value }` khi hợp lệ, hoặc `{ name, url, error }` với `error` là `'network'`, `'json'`, `'format'` hoặc `'future'`. Không đọc được `accounts.json` thì trả về `[]`.
 - `planSync(accounts, results)`: hàm thuần, so kết quả tải với danh sách acc đang hiện. Mỗi link gắn với tối đa một acc. Trả về `{ remove, save, failed }`:
   - `failed`: link lỗi kèm lỗi của nó. Nhiều link trả về cùng một tag thì không link nào trong số đó được dùng, mỗi link báo lỗi `'duplicate'`.
-  - `remove`: tag của acc đang gắn với một link hợp lệ mà không link hợp lệ nào còn trả về tag đó, tức link đã đổi sang acc khác. Nhờ vậy sửa nội dung link nhiều lần không cộng dồn acc. Acc nhập tay và acc của link lỗi được giữ. Hai link đổi acc cho nhau thì không acc nào bị xoá, mỗi acc chỉ đổi sang link mới.
+  - `remove`: `{ tag, url }` của acc đang gắn với một link hợp lệ mà không link hợp lệ nào còn trả về tag đó, tức link đã đổi sang acc khác. Nhờ vậy sửa nội dung link nhiều lần không cộng dồn acc. Acc nhập tay và acc của link lỗi được giữ. Hai link đổi acc cho nhau thì không acc nào bị xoá, mỗi acc được gắn sang link mới (trừ khi bản tải về cũ hơn bản đang lưu).
   - `save`: các bản hợp lệ `{ value, name, url }`, trừ bản trùng tag, `url` và `timestamp` với acc đang hiện.
-- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Khi đang tải mà chưa có acc nào (lần đầu mở trên máy mới), app ẩn khung "Chưa có acc nào" và ghi "Đang tải acc mặc định…" ở chân trang. Có kết quả thì gọi `deleteAccount` cho từng tag trong `remove`, rồi `importExport(value, { name, url })` cho từng mục trong `save`; mục nào gặp `storage-error` thì được thêm vào danh sách lỗi. So với danh sách đang hiện (không phải danh sách trong storage) để khi tab khác đã ghi bản mới vào storage, tab này vẫn đọc lại và vẽ lại. Vì vậy bản mới hơn thay bản cũ và được gắn link, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
-- `name` trong `accounts.json` chỉ dùng khi acc được thêm; acc đã lưu giữ tên đang có. Bỏ một acc khỏi `accounts.json` thì máy đã có acc đó vẫn giữ nó, không còn được cập nhật, cho tới khi bấm Xoá.
+- `app.js` gọi đồng bộ khi tải trang và khi trang hiện lại, tối đa mỗi phút một lần, mỗi lúc một lần. Khi đang tải mà chưa có acc nào (lần đầu mở trên máy mới), app ẩn khung "Chưa có acc nào" và ghi "Đang tải acc mặc định…" ở chân trang. Có kết quả thì gọi `deleteAccount(tag, url)` cho từng mục trong `remove`, rồi `importExport(value, { name, url })` cho từng mục trong `save`; mục nào gặp `storage-error` thì được thêm vào danh sách lỗi. So với danh sách đang hiện (không phải danh sách trong storage) để khi tab khác đã ghi bản mới vào storage, tab này vẫn đọc lại và vẽ lại. Vì vậy bản mới hơn thay bản cũ và được gắn link, tên người dùng đã đổi được giữ, còn bản cũ hơn bản đang lưu (ví dụ vừa dán tay bản mới hơn) thì bị bỏ qua.
+- `name` trong `accounts.json` chỉ dùng khi acc được thêm (lần đầu, hoặc thêm lại sau khi bị xoá hay sau khi link đổi acc; khi đó tên tự đặt trước đây không còn); acc đã lưu giữ tên đang có. Bỏ một acc khỏi `accounts.json` thì máy đã có acc đó vẫn giữ nó, không còn được cập nhật, cho tới khi bấm Xoá.
 - Có thay đổi thì đọc lại danh sách acc, dựng lại snapshot, vẽ lại và kiểm tra làm mới bảng tên.
 - Acc mặc định được lưu như acc thường nên xem được khi offline. `accounts.json` nằm trong `ASSETS` của service worker.
 
@@ -462,7 +462,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
 - **Dữ liệu acc hỏng:** acc có bản export không còn hợp lệ (dữ liệu hỏng, hoặc sau này siết điều kiện của `isExport`) bị bỏ qua khi đọc, và mất hẳn ở lần ghi kế tiếp (nhập, đổi tên, xoá). App không giữ bản sao lưu; nhập lại JSON từ game là khôi phục được.
 - **Đồng hồ máy:** đếm ngược dựa trên giờ của thiết bị. Giờ máy sai thì kết quả sai theo.
 - **Trình duyệt:** các request dùng `AbortSignal.timeout` (có từ Safari/iOS 16, Chrome 103, Firefox 100). Trình duyệt cũ hơn không tải được acc mặc định và tên mục.
-- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Nếu jstash cho người khác sửa nội dung chỉ cần biết link, thì ai xem repo cũng có thể đổi dữ liệu hai acc này. Dữ liệu sửa bậy không vào được HTML, export có thời gian ở tương lai quá 24 giờ bị từ chối, và mỗi link chỉ giữ một acc (mục 9.1) nên không cộng dồn acc trong storage. Nhưng nó vẫn có thể làm hiện sai số liệu, làm app chậm đi (trong giới hạn 256 KB), hoặc có timestamp hơi muộn hơn giờ máy (ở tương lai nhưng chưa quá 24 giờ) khiến bản thật bị coi là cũ hơn. Khi đó sửa lại nội dung trên jstash rồi bấm Xoá acc để tải lại bản đúng.
+- **Acc mặc định:** dữ liệu lấy từ jstash, nên phụ thuộc vào việc jstash còn hoạt động và cho sửa nội dung tại link cũ. Repo để public nên ai xem repo cũng thấy hai link và dữ liệu acc. Đổi link hay thêm acc mặc định thì phải sửa `accounts.json` và commit. Nếu jstash cho người khác sửa nội dung chỉ cần biết link, thì ai xem repo cũng có thể đổi dữ liệu hai acc này. Nếu biết tag của một acc khác trên máy (kể cả acc nhập tay), người đó còn có thể ghi đè acc đó qua link, rồi làm nó bị xoá khi link đổi sang tag khác; nhập lại từ game là có lại. Dữ liệu sửa bậy không vào được HTML, export có thời gian ở tương lai quá 24 giờ bị từ chối, và mỗi link chỉ giữ một acc (mục 9.1) nên không cộng dồn acc trong storage. Nhưng nó vẫn có thể làm hiện sai số liệu, làm app chậm đi (trong giới hạn 256 KB), hoặc có timestamp hơi muộn hơn giờ máy (ở tương lai nhưng chưa quá 24 giờ) khiến bản thật bị coi là cũ hơn. Khi đó sửa lại nội dung trên jstash rồi bấm Xoá acc để tải lại bản đúng.
 - **Bộ dữ liệu bên ngoài:** nếu gói clash-of-clans-data đổi cấu trúc thì tên mục có thể hiện `#<ID>`, cho tới khi sửa `names.js`. Gói npm chỉ có đồ mới khi tác giả phát hành bản mới (bản 0.19.1 ra ngày 29/10/2026, trong khi repo GitHub cập nhật liên tục), nên tên của đồ vừa ra trong game có thể hiện `#<ID>` một thời gian.
 
 ## 15. Kiểm thử
@@ -525,7 +525,7 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
   - Ra đủ các status `added`, `updated`, `older`, `storage-error`.
   - `updated` giữ nguyên `name`.
   - Đổi tên: trim, cắt 24 ký tự, tên rỗng thì về tag.
-  - Xoá.
+  - Xoá; xoá kèm `url` chỉ xoá acc còn gắn đúng link đó.
   - `importExport` với `{ name, url }`: acc mới lấy tên đã làm gọn và lưu `url`; acc đã có giữ tên người dùng đặt và gắn `url`; đổi tên vẫn giữ `url`.
 - `format.js`:
   - `formatDuration`: 0, 45 giây, 12m 5s, 4h 21m, 1d 9h, số âm.

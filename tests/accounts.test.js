@@ -160,6 +160,16 @@ describe('accounts', () => {
       assert.deepEqual(deleteAccount('#AAA111').map((account) => account.tag), ['#BBB222']);
       assert.deepEqual(loadAccounts().map((account) => account.tag), ['#BBB222']);
     });
+
+    it('có url: chỉ xoá khi acc trong storage vẫn gắn đúng link đó', () => {
+      const url = 'https://j.example.app/main';
+      importExport(exportOf('#AAA111', 10), { url });
+      importExport(exportOf('#BBB222', 10));
+      // #BBB222 là acc nhập tay (không gắn link nào) nên được giữ.
+      assert.deepEqual(deleteAccount('#BBB222', url).map((account) => account.tag), ['#AAA111', '#BBB222']);
+      assert.deepEqual(deleteAccount('#AAA111', url).map((account) => account.tag), ['#BBB222']);
+      assert.deepEqual(loadAccounts().map((account) => account.tag), ['#BBB222']);
+    });
   });
 
   describe('loadView và saveView', () => {
