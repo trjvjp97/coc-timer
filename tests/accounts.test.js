@@ -110,6 +110,28 @@ describe('accounts', () => {
     });
   });
 
+  describe('importExport với acc mặc định (accounts.json)', () => {
+    const URL_MAIN = 'https://j.example.app/main';
+
+    it('acc mới lấy tên đã làm gọn và lưu link nguồn', () => {
+      const result = importExport(exportOf('#AAA111', 10), { name: '  Main account  ', url: URL_MAIN });
+      assert.equal(result.status, 'added');
+      assert.deepEqual(loadAccounts(), [{ tag: '#AAA111', name: 'Main account', export: exportOf('#AAA111', 10), url: URL_MAIN }]);
+    });
+
+    it('acc đã có: thay export, giữ tên người dùng đặt, gắn link nguồn', () => {
+      importExport(exportOf('#AAA111', 10));
+      renameAccount('#AAA111', 'Acc chính');
+      importExport(exportOf('#AAA111', 20), { name: 'Main account', url: URL_MAIN });
+      assert.deepEqual(loadAccounts(), [{ tag: '#AAA111', name: 'Acc chính', export: exportOf('#AAA111', 20), url: URL_MAIN }]);
+    });
+
+    it('đổi tên vẫn giữ link nguồn', () => {
+      importExport(exportOf('#AAA111', 10), { name: 'Main account', url: URL_MAIN });
+      assert.equal(renameAccount('#AAA111', 'Acc chính')[0].url, URL_MAIN);
+    });
+  });
+
   describe('renameAccount', () => {
     beforeEach(() => {
       importExport(exportOf('#AAA111', 10));

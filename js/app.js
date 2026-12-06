@@ -2,6 +2,7 @@
 import { readExport, buildSnapshot, BUILDER_APPRENTICE, LAB_ASSISTANT } from './parse.js';
 import { slotStatus, assignedItem, attention, upcoming } from './status.js';
 import { loadNamesCache, refreshGameData, nameOf, itemTitle } from './names.js';
+import { fetchRemoteAccounts } from './remote.js';
 import {
   loadAccounts, importExport, renameAccount, deleteAccount, loadView, saveView,
 } from './accounts.js';
@@ -12,6 +13,7 @@ import {
 const TICK_MS = 1000;
 const STALE_MS = 24 * 3600 * 1000; // bản export cũ hơn mức này thì tô vàng chữ "cập nhật"
 const DELETE_CONFIRM_MS = 3000;
+const SYNC_INTERVAL_MS = 60 * 1000; // tải lại acc mặc định (accounts.json) tối đa mỗi phút một lần
 const DOUBLE_TAP_GUARD_MS = 500; // lần bấm xác nhận đến sớm hơn mức này là cú chạm đúp, bỏ qua
 const MAX_NAME_LENGTH = 24;
 const SLOT_TAGS = { lab: 'Lab', pet: 'Pet', bbBuilder: 'BB', starLab: 'Star Lab' };
@@ -35,6 +37,9 @@ let renderedDay = '';
 let menuTag = null; // acc đang mở menu ⋯
 let editing = null; // { tag, value } khi đang đổi tên
 let deleteArmed = null; // { tag, timer } sau lần bấm Xoá đầu tiên
+let syncing = false; // đang tải acc mặc định
+let lastSyncAt = 0;
+let syncText = ''; // dòng trạng thái đồng bộ ở chân trang
 
 // ---------- Tiện ích DOM (chỉ dùng textContent, không dùng innerHTML) ----------
 
@@ -225,6 +230,7 @@ function cardHead(account, snapshot, now) {
     snapshot.townHall !== null ? `TH${snapshot.townHall}` : null,
     snapshot.builderHall !== null ? `BH${snapshot.builderHall}` : null,
   ].filter(Boolean);
+  if (account.url) levels.push('jstash'); // acc mặc định, tự cập nhật từ link trong accounts.json
   const meta = el('span', 'meta', levels.length > 0 ? `${levels.join(' · ')} · ` : '');
   const age = el('span', now - snapshot.exportedAt >= STALE_MS ? 'stale' : null, `cập nhật ${formatAge(now - snapshot.exportedAt)}`);
   age.dataset.since = String(snapshot.exportedAt);
@@ -247,21 +253,22 @@ function cardMenu(account) {
     return menu;
   }
   const armed = deleteArmed?.tag === account.tag;
-  menu.append(
-    button('Đổi tên', () => {
-      menuTag = null;
-      disarmDelete();
-      editing = { tag: account.tag, value: account.name };
-      render();
-      focusRenameInput(); // focus ngay trong lúc xử lý cú chạm, để iPhone bật bàn phím
-    }),
-    button(armed ? 'Bấm lần nữa để xoá' : 'Xoá', () => onDelete(account.tag), armed ? 'danger' : null),
-    button('Đóng', () => {
-      menuTag = null;
-      disarmDelete();
-      render();
-    }),
-  );
+  menu.append(button('Đổi tên', () => {
+    menuTag = null;
+    disarmDelete();
+    editing = { tag: account.tag, value: account.name };
+    render();
+    focusRenameInput(); // focus ngay trong lúc xử lý cú chạm, để iPhone bật bàn phím
+  }));
+  // Acc mặc định không có nút Xoá: lần mở sau nó lại được tải từ accounts.json.
+  if (!account.url) {
+    menu.append(button(armed ? 'Bấm lần nữa để xoá' : 'Xoá', () => onDelete(account.tag), armed ? 'danger' : null));
+  }
+  menu.append(button('Đóng', () => {
+    menuTag = null;
+    disarmDelete();
+    render();
+  }));
   return menu;
 }
 
@@ -383,6 +390,7 @@ function renderNamesStatus(now) {
   if (gameData?.fetchedAt) text = `Tên mục: clash-of-clans-data (MIT), cập nhật ${formatDateTime(gameData.fetchedAt, now)}.`;
   else if (namesLoading) text = 'Đang tải tên mục…';
   $('names-status').textContent = text;
+  $('sync-status').textContent = syncText;
 }
 
 // ---------- Đồng hồ ----------
@@ -421,6 +429,38 @@ async function refreshNames() {
   if (fresh) {
     gameData = fresh;
     render();
+  } else {
+    renderNamesStatus(Date.now());
+  }
+}
+
+// ---------- Acc mặc định (accounts.json) ----------
+
+// Tải bản export mới nhất của các acc mặc định rồi lưu như acc thường. Bản mới hơn mới được thay.
+async function syncRemote() {
+  if (syncing || Date.now() - lastSyncAt < SYNC_INTERVAL_MS) return;
+  syncing = true;
+  const results = await fetchRemoteAccounts();
+  syncing = false;
+  lastSyncAt = Date.now();
+  if (results.length === 0) return;
+  let changed = false;
+  for (const result of results) {
+    if (!result.value) continue;
+    const stored = loadAccounts().find((account) => account.tag === result.value.tag);
+    if (stored && stored.url === result.url && stored.export.timestamp === result.value.timestamp) continue;
+    const { status } = importExport(result.value, { name: result.name, url: result.url });
+    if (status === 'added' || status === 'updated') changed = true;
+  }
+  const failed = results.filter((result) => !result.value).map((result) => result.name);
+  syncText = failed.length > 0
+    ? `Không tải được ${failed.join(', ')} từ link trong accounts.json, đang dùng bản đã lưu.`
+    : `Đã kiểm tra dữ liệu mới của acc mặc định lúc ${formatClock(lastSyncAt)}.`;
+  if (changed) {
+    accounts = loadAccounts();
+    rebuildSnapshots();
+    render();
+    refreshNames();
   } else {
     renderNamesStatus(Date.now());
   }
@@ -510,12 +550,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   tick();
   refreshNames();
+  syncRemote();
 });
 
 rebuildSnapshots();
 render();
 setInterval(tick, TICK_MS);
 refreshNames();
+syncRemote();
 
 // ---------- Service worker ----------
 

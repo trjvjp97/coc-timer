@@ -14,6 +14,8 @@ const ASSETS = [
   './js/names.js',
   './js/accounts.js',
   './js/format.js',
+  './js/remote.js',
+  './accounts.json',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

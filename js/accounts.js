@@ -7,11 +7,18 @@ const VIEW_KEY = 'coc-timer:view';
 const MAX_NAME_LENGTH = 24;
 const VIEWS = ['timeline', 'accounts'];
 
+// Tên hiển thị: trim, tối đa 24 ký tự; rỗng thì dùng tag.
+function cleanName(name, tag) {
+  return String(name ?? '').trim().slice(0, MAX_NAME_LENGTH).trim() || tag;
+}
+
 function normalize(entry) {
   if (typeof entry !== 'object' || entry === null || !isExport(entry.export)) return null;
   const { tag } = entry.export;
   const name = typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name : tag;
-  return { tag, name, export: entry.export };
+  const account = { tag, name, export: entry.export };
+  if (typeof entry.url === 'string') account.url = entry.url; // acc mặc định lấy từ link trong accounts.json
+  return account;
 }
 
 export function loadAccounts() {
@@ -33,17 +40,20 @@ function save(accounts) {
 }
 
 // Thêm hoặc thay bản export của một acc. value phải đã qua isExport.
+// options.name: tên khi thêm acc mới (mặc định là tag). options.url: link nguồn của acc mặc định.
 // Trả về { status: 'added' | 'updated' | 'older' | 'storage-error', accounts }.
-export function importExport(value) {
+export function importExport(value, { name, url } = {}) {
   const accounts = loadAccounts();
   const index = accounts.findIndex((account) => account.tag === value.tag);
   let next;
   let status;
   if (index === -1) {
-    next = [...accounts, { tag: value.tag, name: value.tag, export: value }];
+    const account = { tag: value.tag, name: cleanName(name, value.tag), export: value };
+    if (url) account.url = url;
+    next = [...accounts, account];
     status = 'added';
   } else if (value.timestamp >= accounts[index].export.timestamp) {
-    next = accounts.map((account, i) => (i === index ? { ...account, export: value } : account));
+    next = accounts.map((account, i) => (i === index ? { ...account, export: value, ...(url ? { url } : {}) } : account));
     status = 'updated';
   } else {
     return { status: 'older', accounts };
@@ -53,8 +63,7 @@ export function importExport(value) {
 
 // Đổi tên: trim, tối đa 24 ký tự; tên rỗng thì đặt lại bằng tag. Lỗi ghi storage thì bỏ qua.
 export function renameAccount(tag, name) {
-  const trimmed = String(name ?? '').trim().slice(0, MAX_NAME_LENGTH).trim();
-  const next = loadAccounts().map((account) => (account.tag === tag ? { ...account, name: trimmed || tag } : account));
+  const next = loadAccounts().map((account) => (account.tag === tag ? { ...account, name: cleanName(name, tag) } : account));
   save(next);
   return next;
 }
