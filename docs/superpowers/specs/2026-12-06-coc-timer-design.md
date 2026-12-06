@@ -123,9 +123,11 @@ ID dùng trong logic:
 | `units2` | `builder` | `starLab` | — |
 | Key khác là mảng (trừ `helpers`) | `other` | `null` | — |
 
+Bảng chỉ xét key của chính nó (`Object.hasOwn`). Vì vậy key trùng tên thuộc tính của `Object.prototype`, như `constructor` hay `__proto__`, cũng vào nhóm `other`.
+
 ### 5.3 Mục đang chạy
 
-Với mỗi phần tử là object có `data` là số và `timer` là số lớn hơn 0, app tạo một item:
+Với mỗi phần tử là object có `data` là số nguyên và `timer` là số lớn hơn 0 và không quá 1 năm (365 × 24 × 3600 giây), app tạo một item. Nâng cấp dài nhất trong game chỉ khoảng 20 ngày. Timer lớn hơn 1 năm là dữ liệu hỏng, và nếu kèm trợ thủ thì còn làm vòng lặp ước tính ở mục 6 chạy rất lâu hoặc không dừng, nên bị bỏ qua. Mỗi item gồm:
 
 | Trường | Giá trị |
 |---|---|
@@ -409,7 +411,7 @@ Mỗi acc là một thẻ. Trên màn rộng (≥ 768px), các thẻ xếp theo 
   - Danh sách acc và bảng tên được coi là rỗng.
   - Lỗi ghi khi import thì báo `storage-error`. Lỗi ghi ở các thao tác khác thì bỏ qua.
 - Không tải được bảng tên: dùng cache cũ. Chưa có cache thì tên hiện `#<ID>`, thời gian vẫn tính đúng.
-- Phần tử lạ trong JSON (thiếu `data`, `timer` không phải số, …): bỏ qua phần tử đó.
+- Phần tử lạ trong JSON (thiếu `data`, `timer` không phải số hoặc quá 1 năm, …): bỏ qua phần tử đó.
 - Không có Clipboard API hoặc service worker: chỉ thiếu đúng tính năng đó.
 
 ## 14. Giới hạn đã biết
@@ -457,6 +459,8 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
     - Không có Builder Hall thì `bbBuilders = 0`.
     - `helper_recurrent` nhưng thiếu trợ thủ tương ứng thì không ước tính.
     - Phần tử sai kiểu thì bị bỏ qua.
+    - Key trùng tên thuộc tính của `Object.prototype` (`constructor`, `toString`, `__proto__`) vẫn vào nhóm `other`.
+    - Timer quá 1 năm bị bỏ qua, kể cả khi có trợ thủ (không bị treo).
 - `estimate.js`: các ca ở bảng mục 6.
 - `status.js` (dùng snapshot của fixture):
   - Tại `now = exportedAt`: thợ 5/5 bận, thợ BB 2/2 bận, Lab, Pet và Star Lab đều bận, `attention` rỗng.
