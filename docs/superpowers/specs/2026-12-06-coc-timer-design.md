@@ -564,5 +564,6 @@ Fixture `tests/fixtures/export.json` là JSON export mẫu, với tag thật đ�
 ## 16. Deploy (README)
 
 - GitHub Pages: repo public, Settings → Pages → Deploy from a branch, chọn `main` / `/ (root)`. Địa chỉ app là `https://<user>.github.io/<repo>/`.
-- README tiếng Việt gồm: tính năng, cách lấy JSON trong game, chạy trên máy (`npm start`, `npm test`), deploy, cài lên điện thoại, và các giới hạn ở mục 14.
+- Tên miền riêng: app chạy tại `https://coc.huutri.xyz/`. Bản ghi CNAME `coc` → `trjvjp97.github.io` (Cloudflare, DNS only), file `CNAME` trong repo do GitHub tạo, bật Enforce HTTPS. Link github.io tự chuyển sang tên miền này. App chạy được ở cả đường dẫn gốc lẫn đường dẫn con vì mọi đường dẫn đều tương đối.
+- README tiếng Việt gồm: tính năng, cách lấy JSON trong game, chạy trên máy (`npm start`, `npm test`), deploy (kể cả tên miền riêng), cài lên điện thoại, và các giới hạn ở mục 14.
 - Tên menu của GitHub phải kiểm tra lại cho đúng tại thời điểm viết README.

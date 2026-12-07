@@ -2,6 +2,8 @@
 
 Web theo dõi thời gian nâng cấp Clash of Clans cho nhiều acc. Web cho biết còn bao lâu thì xong từng công trình, nghiên cứu, linh thú…, thợ hay Lab nào đang trống, cùng trạng thái trợ thủ và Clock Tower. Hai acc mặc định tự tải bản export mới nhất từ link jstash ghi trong `accounts.json`, nên mở trên máy nào cũng thấy cùng dữ liệu. Acc khác thì dán JSON vào web.
 
+Web đang chạy tại **https://coc.huutri.xyz/**.
+
 ## Tính năng
 
 - **Acc mặc định:** `accounts.json` ghi tên và link jstash của từng acc. Mỗi lần mở web (và mỗi lần mở lại app từ nền, tối đa mỗi phút một lần), web tải bản mới nhất từ các link này, rồi lưu lại một bản để xem được khi offline.
@@ -79,11 +81,22 @@ Miễn phí với repo **public**. Mỗi lần push code, trang tự cập nhậ
 
 Cập nhật web: sửa code → `git commit` → `git push`, rồi chờ 1–2 phút.
 
-Nếu ai đó dùng lại repo này cho acc của họ, hãy sửa `accounts.json` (hoặc để `[]`), nếu không web sẽ tải hai acc mặc định của chủ repo.
+Nếu ai đó dùng lại repo này cho acc của họ, hãy sửa `accounts.json` (hoặc để `[]`) và xoá file `CNAME` (tên miền riêng của chủ repo). Nếu không, web sẽ tải hai acc mặc định của chủ repo.
+
+### Tên miền riêng (tuỳ chọn)
+
+Repo này dùng `coc.huutri.xyz`, với DNS quản lý trên Cloudflare:
+
+1. Ở nơi quản lý DNS, thêm bản ghi **CNAME**: tên `coc`, trỏ tới `<username>.github.io` (không kèm tên repo). Trên Cloudflare, để **DNS only** (đám mây xám); bật proxy thì GitHub thường không cấp được chứng chỉ HTTPS.
+2. Trên GitHub, mở repo → **Settings** → **Pages** → **Custom domain**, nhập tên miền rồi bấm **Save**. Khi hiện "DNS check successful" thì tick **Enforce HTTPS** (web cần HTTPS để service worker và cài lên màn hình chính hoạt động).
+3. GitHub tự thêm file `CNAME` vào nhánh `main` trên GitHub. Chạy `git pull` trước lần push tiếp theo.
+4. Nên xác minh tên miền ở **Settings** của tài khoản (không phải của repo) → **Pages** → **Add a domain**, rồi thêm bản ghi TXT mà GitHub đưa. Việc này chặn người khác chiếm tên miền con nếu sau này gỡ trang mà quên xoá bản ghi DNS.
+
+Link `https://<username>.github.io/coc-timer/` tự chuyển sang tên miền riêng. Trình duyệt coi tên miền mới là một trang khác: acc mặc định tự tải lại, còn acc nhập tay và tên tự đặt ở link cũ không chuyển theo.
 
 ## Cài lên điện thoại
 
-Mở link web (HTTPS) trên điện thoại, khi đang có mạng, để web tải và lưu đủ file cho lúc offline:
+Mở https://coc.huutri.xyz/ trên điện thoại khi đang có mạng, để web tải và lưu đủ file cho lúc offline:
 
 - **iPhone (Safari):** bấm **Chia sẻ** (có thể nằm trong menu **…**) → **Thêm vào màn hình chính**.
 - **Android (Chrome):** bấm menu **⋮** → **Thêm vào màn hình chính** (hoặc **Cài đặt ứng dụng**).
